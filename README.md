@@ -50,6 +50,7 @@ All variables live in `.env` (see `.env.example`).
 | Variable                        | Default                 | Purpose                                                                 |
 | ------------------------------- | ----------------------- | ----------------------------------------------------------------------- |
 | `VITE_API_BASE_URL`             | `http://localhost:8080` | Base URL of the Spring Boot API, no trailing slash                      |
+| `VITE_WS_BASE_URL`              | derived from API URL    | Optional WebSocket base URL (`ws://` / `wss://`)                        |
 | `VITE_API_TIMEOUT`              | `20000`                 | Request timeout in milliseconds                                         |
 | `VITE_AUTH_MODE`                | `cookie`                | `cookie` (HttpOnly cookie) or `bearer` (token in the login response)    |
 | `VITE_DEMO_MODE`                | `true`                  | Run against the in-browser mock services instead of the real API         |
@@ -103,6 +104,9 @@ needs to be touched.
 | Sessions  | GET    | `/api/sessions/{id}`       | Session detail                           |
 | Sessions  | PATCH  | `/api/sessions/{id}/status`| Accept / reject / complete / cancel      |
 | Sessions  | POST   | `/api/sessions/{id}/reviews` | Leave a review                          |
+| Chat      | GET    | `/api/sessions/{id}/messages` | Message history                        |
+| Chat      | POST   | `/api/sessions/{id}/messages` | Send a message                         |
+| Chat      | POST   | `/api/sessions/{id}/ws-ticket` | Get a 60-second WebSocket ticket      |
 | Users     | GET    | `/api/users/me`            | Current profile                          |
 | Users     | PUT    | `/api/users/me`            | Update the current profile               |
 
@@ -123,6 +127,15 @@ backend do not break the UI:
 `REQUESTED → ACCEPTED → COMPLETED`, with `CANCELLED` and `REJECTED` as terminal
 outcomes. The backend remains the authority on what a status transition means; the
 frontend only hides actions that are certainly invalid.
+
+### Live chat
+
+Messages are sent through the REST endpoint and stored in the database first. The
+backend then broadcasts the persisted message to every open socket for that session
+at `ws(s)://…/ws/sessions/{id}`. The browser obtains a short-lived, session-scoped
+ticket from `POST /api/sessions/{id}/ws-ticket` before connecting, so the access
+token is never placed in a WebSocket URL. The client reconnects automatically with
+exponential backoff and shows a `Live` indicator when the socket is open.
 
 ---
 
@@ -214,6 +227,8 @@ mobile connections most Ugandan learners use.
   - No secret is ever bundled into the client; only `VITE_`-prefixed public settings are.
   - Passwords are validated with Zod in the browser and are never stored.
   - The token, when using bearer mode, lives in memory and `sessionStorage` only.
+  - Chat sockets authenticate with a 60-second, session-scoped ticket rather than the
+    access token, and only the two session participants may connect.
   - The backend is the authority on permissions; the UI never treats a hidden button as
     a security control.
 

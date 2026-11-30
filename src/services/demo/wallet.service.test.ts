@@ -84,9 +84,10 @@ describe('demo wallet', () => {
       message: 'Quadratic equations please.',
     });
 
+    const fee = session.fee ?? 0;
     const held = await wallet.getWallet();
-    expect(held.availableBalance).toBe(280000);
-    expect(held.escrowBalance).toBe(20000);
+    expect(held.availableBalance).toBe(300000 - fee);
+    expect(held.escrowBalance).toBe(fee);
 
     const cancelled = await sessions.updateStatus(session.id, 'CANCELLED');
     expect(cancelled.status).toBe('CANCELLED');
@@ -103,6 +104,9 @@ describe('demo wallet', () => {
       scheduledAt: tomorrowAt(15),
     });
 
+    const fee = session.fee ?? 0;
+    const net = fee - Math.round((fee * PLATFORM_FEE_PERCENT) / 100);
+
     signInAs('tutor-001');
     await sessions.updateStatus(session.id, 'ACCEPTED');
     moveSessionIntoPast(session.id);
@@ -118,13 +122,12 @@ describe('demo wallet', () => {
 
     signInAs('tutor-001');
     const tutorWallet = await wallet.getWallet();
-    const net = 20000 - Math.round((20000 * PLATFORM_FEE_PERCENT) / 100);
     expect(tutorWallet.escrowBalance).toBe(0);
     expect(tutorWallet.availableBalance).toBe(54000 + net);
 
     signInAs('student-mary');
     const studentWallet = await wallet.getWallet();
     expect(studentWallet.escrowBalance).toBe(0);
-    expect(studentWallet.availableBalance).toBe(280000);
+    expect(studentWallet.availableBalance).toBe(300000 - fee);
   });
 });

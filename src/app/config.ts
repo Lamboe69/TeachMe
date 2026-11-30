@@ -21,6 +21,12 @@ export const API_BASE_URL = readString(env.VITE_API_BASE_URL, 'http://localhost:
   '',
 );
 
+/** Base URL for backend WebSockets, derived from the API URL when unset. */
+export const WS_BASE_URL = readString(
+  env.VITE_WS_BASE_URL,
+  API_BASE_URL.replace(/^http/i, 'ws'),
+).replace(/\/+$/, '');
+
 /**
  * When true the app talks to the in-browser mock services instead of the
  * Spring Boot API. Demo mode is always surfaced visibly in the UI.

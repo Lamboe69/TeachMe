@@ -13,6 +13,8 @@ import ug.tutorug.api.dto.request.CreateReviewRequest;
 import ug.tutorug.api.dto.request.CreateSessionRequest;
 import ug.tutorug.api.dto.request.SendMessageRequest;
 import ug.tutorug.api.dto.request.UpdateSessionStatusRequest;
+import ug.tutorug.api.dto.response.CancelPreviewResponse;
+import ug.tutorug.api.dto.response.ChatTicketResponse;
 import ug.tutorug.api.dto.response.MessageResponse;
 import ug.tutorug.api.dto.response.ReviewResponse;
 import ug.tutorug.api.dto.response.SessionResponse;
@@ -46,11 +48,31 @@ public class SessionController {
         return sessionService.get(id);
     }
 
+    /** Returns the exact penalty figures before the user confirms cancellation. */
+    @GetMapping("/{id}/cancel-preview")
+    public CancelPreviewResponse cancelPreview(@PathVariable String id) {
+        return sessionService.getCancelPreview(id);
+    }
+
     @PatchMapping("/{id}/status")
     public SessionResponse updateStatus(
             @PathVariable String id,
             @Valid @RequestBody UpdateSessionStatusRequest request) {
-        return sessionService.updateStatus(id, request.status(), request.reason());
+        return sessionService.updateStatus(id, request.status(), request.reason(),
+                request.cancellationReason());
+    }
+
+    /**
+     * Either party can request a mutual (no-penalty) cancellation.
+     * If the other party has already requested one within 24 h, the session
+     * is cancelled immediately with a full refund to both sides.
+     */
+    @PostMapping("/{id}/mutual-cancel")
+    public SessionResponse mutualCancel(
+            @PathVariable String id,
+            @RequestBody(required = false) UpdateSessionStatusRequest request) {
+        String reason = request != null ? request.cancellationReason() : null;
+        return sessionService.requestMutualCancel(id, reason);
     }
 
     @PostMapping("/{id}/reviews")
@@ -58,6 +80,11 @@ public class SessionController {
             @PathVariable String id,
             @Valid @RequestBody CreateReviewRequest request) {
         return reviewService.create(id, request);
+    }
+
+    @PostMapping("/{id}/ws-ticket")
+    public ChatTicketResponse chatTicket(@PathVariable String id) {
+        return sessionService.createChatTicket(id);
     }
 
     @GetMapping("/{id}/messages")

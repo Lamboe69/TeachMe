@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link } from 'react-router-dom';
 import { LifeBuoy, MailCheck, ShieldAlert } from 'lucide-react';
-import { GraduationCap } from 'lucide-react';
+import { LogoMark } from '@/components/layout/Logo';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Form';
 import { Alert } from '@/components/ui/Alert';
@@ -71,10 +71,8 @@ export function ForgotPasswordPage() {
       <div className="relative flex min-h-screen items-center justify-center px-4 py-12">
         <div className="w-full max-w-md">
           <div className="mb-8 text-center">
-            <Link to="/" className="mb-6 inline-flex items-center gap-2.5">
-              <div className="grid h-12 w-12 place-items-center rounded-xl" style={{ background: '#D4FF24' }}>
-                <GraduationCap className="h-7 w-7" style={{ color: '#030407' }} aria-hidden="true" />
-              </div>
+            <Link to="/" className="mb-6 inline-flex items-center gap-3">
+              <LogoMark className="h-14 w-14" />
               <span className="font-display text-2xl font-extrabold tracking-tight text-white">TutorUG</span>
             </Link>
             <h1 className="mt-6 text-3xl font-black tracking-tight text-white">Reset your password</h1>

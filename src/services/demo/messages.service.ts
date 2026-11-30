@@ -63,3 +63,8 @@ export async function sendMessage(sessionId: string, body: string): Promise<Sess
   saveDb();
   return message;
 }
+
+/** Demo mode uses the mock service directly, so no socket ticket is needed. */
+export async function createChatTicket(): Promise<string> {
+  return 'demo';
+}

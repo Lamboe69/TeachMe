@@ -1,10 +1,10 @@
 import { throwAppError } from '@/utils/apiError';
 import { availabilityForDay, weekdayForDate } from '@/utils/availability';
 import type { CreateSessionRequest, UpdateSessionStatusRequest } from '@/types/api';
-import type { Session, SessionStatus } from '@/types';
+import type { CancelPreview, Session, SessionStatus } from '@/types';
 import { findTutorById, findUserById, getDb, makeSession, saveDb, toSafeUser } from './db';
-import { holdSessionFunds, refundSessionFunds, releaseSessionEarnings } from './wallet.service';
-export { listMessages, sendMessage } from './messages.service';
+import { holdSessionFunds, refundSessionFunds, releaseSessionEarnings, lookupWallet, cancelWithPenalty } from './wallet.service';
+export { createChatTicket, listMessages, sendMessage } from './messages.service';
 
 function delay(ms = 400): Promise<void> {
   return new Promise((resolve) => {
@@ -134,87 +134,145 @@ export async function updateStatus(
   id: string,
   status: UpdateSessionStatusRequest['status'],
   reason?: string,
+  cancellationReason?: string,
 ): Promise<Session> {
   await delay(500);
 
   const userId = currentUserId();
   const db = getDb();
   const session = db.sessions.find((entry) => entry.id === id);
-  if (!session) {
-    throwAppError(404, 'We could not find that session.');
-  }
+  if (!session) throwAppError(404, 'We could not find that session.');
 
   const isTutor = session.tutor.id === userId;
   const isStudent = session.student.id === userId;
-  if (!isTutor && !isStudent) {
-    throwAppError(403, 'You do not have permission to update this session.');
-  }
+  if (!isTutor && !isStudent) throwAppError(403, 'You do not have permission to update this session.');
 
   const next = (status ?? '').toUpperCase() as SessionStatus;
-  if (!['ACCEPTED', 'REJECTED', 'COMPLETED', 'CANCELLED'].includes(next)) {
+  if (!['ACCEPTED', 'REJECTED', 'COMPLETED', 'CANCELLED'].includes(next))
     throwAppError(400, 'That session status is not supported.');
-  }
 
   if (next === 'ACCEPTED' || next === 'REJECTED') {
-    if (!isTutor) {
-      throwAppError(403, 'Only the tutor can accept or decline a booking request.');
-    }
-    if (session.status !== 'REQUESTED') {
-      throwAppError(409, 'This request has already been handled.');
-    }
+    if (!isTutor) throwAppError(403, 'Only the tutor can accept or decline a booking request.');
+    if (session.status !== 'REQUESTED') throwAppError(409, 'This request has already been handled.');
   }
 
-  if (next === 'CANCELLED' && session.status === 'COMPLETED') {
+  if (next === 'CANCELLED' && session.status === 'COMPLETED')
     throwAppError(409, 'A completed session cannot be cancelled.');
-  }
 
   const allowed = ALLOWED_TRANSITIONS[session.status] ?? [];
-  if (!allowed.includes(next)) {
-    throwAppError(
-      409,
-      `This session cannot move from ${session.status.toLowerCase()} to ${next.toLowerCase()}.`,
-    );
-  }
+  if (!allowed.includes(next))
+    throwAppError(409, `This session cannot move from ${session.status.toLowerCase()} to ${next.toLowerCase()}.`);
 
   if (next === 'COMPLETED') {
-    if (new Date(session.scheduledAt).getTime() > Date.now()) {
+    if (new Date(session.scheduledAt).getTime() > Date.now())
       throwAppError(400, 'You can only confirm after the scheduled session time.');
-    }
-    // Both parties must confirm the session happened before money moves.
     const alreadyConfirmed = isTutor ? session.tutorConfirmedAt : session.studentConfirmedAt;
-    if (alreadyConfirmed) {
-      throwAppError(409, 'You have already confirmed this session.');
-    }
-
+    if (alreadyConfirmed) throwAppError(409, 'You have already confirmed this session.');
     const now = new Date().toISOString();
-    if (isTutor) {
-      session.tutorConfirmedAt = now;
-    } else {
-      session.studentConfirmedAt = now;
-    }
+    if (isTutor) session.tutorConfirmedAt = now;
+    else session.studentConfirmedAt = now;
     session.updatedAt = now;
-
     if (session.studentConfirmedAt && session.tutorConfirmedAt) {
       session.status = 'COMPLETED';
-      // Release the escrowed fee to the tutor, minus the platform fee.
       releaseSessionEarnings(session);
     }
-
     saveDb();
     return session;
   }
 
   session.status = next;
   session.updatedAt = new Date().toISOString();
-  if (next === 'CANCELLED' && reason?.trim()) {
-    session.notes = reason.trim();
-  }
+  session.cancelledBy = userId;
+  session.cancellationReason = cancellationReason ?? null;
+  if (next === 'CANCELLED' && reason?.trim()) session.notes = reason.trim();
 
-  if (next === 'CANCELLED' || next === 'REJECTED') {
-    // Give the student their money back.
+  if (next === 'CANCELLED') {
+    const wasAccepted = allowed.includes('COMPLETED'); // ACCEPTED allows COMPLETED
+    if (wasAccepted) {
+      const preview = await getCancelPreview(id);
+      cancelWithPenalty(session, isTutor, preview.penaltyAmount,
+        preview.refundToStudent, preview.compensationToTutor, preview.isFirstTimeGrace);
+    } else {
+      refundSessionFunds(session);
+    }
+  } else if (next === 'REJECTED') {
     refundSessionFunds(session);
   }
 
+  saveDb();
+  return session;
+}
+
+/** Returns penalty figures without actually cancelling. */
+export async function getCancelPreview(id: string): Promise<CancelPreview> {
+  await delay(200);
+  const userId = currentUserId();
+  const db = getDb();
+  const session = db.sessions.find((s) => s.id === id);
+  if (!session) throwAppError(404, 'We could not find that session.');
+  if (session.status !== 'ACCEPTED') throwAppError(400, 'Preview only available for accepted sessions.');
+
+  const isTutor = session.tutor.id === userId;
+  const fee = session.fee ?? 0;
+  const wallet = lookupWallet(userId);
+  const priorCancels = wallet?.acceptedCancellationCount ?? 0;
+  const grace = priorCancels === 0;
+
+  const hoursUntil = (new Date(session.scheduledAt).getTime() - Date.now()) / 3_600_000;
+  const tier: CancelPreview['tier'] = hoursUntil >= 24 ? 'FAR' : hoursUntil >= 6 ? 'MID' : 'CLOSE';
+  const baseRate = tier === 'FAR' ? 0.05 : tier === 'MID' ? 0.10 : 0.15;
+
+  const mutualCancelPending =
+    !!session.mutualCancelRequestedBy &&
+    session.mutualCancelRequestedBy !== userId;
+
+  if (isTutor) {
+    const rate = grace ? 0.05 : 0.10;
+    const tutorDebit = Math.round(fee * rate);
+    return {
+      cancellingRole: 'TUTOR', sessionFee: fee, penaltyAmount: tutorDebit,
+      refundToStudent: fee, compensationToTutor: 0, platformCut: 0,
+      tutorDebitAmount: tutorDebit, isFirstTimeGrace: grace, tier, mutualCancelPending,
+    };
+  }
+
+  const rate = grace ? baseRate / 2 : baseRate;
+  const penalty = Math.round(fee * rate);
+  const toTutor = Math.round(penalty * 2 / 3);
+  const toPlatform = penalty - toTutor;
+  return {
+    cancellingRole: 'STUDENT', sessionFee: fee, penaltyAmount: penalty,
+    refundToStudent: fee - penalty, compensationToTutor: toTutor, platformCut: toPlatform,
+    tutorDebitAmount: 0, isFirstTimeGrace: grace, tier, mutualCancelPending,
+  };
+}
+
+/** Request or accept a mutual (no-penalty) cancellation. */
+export async function requestMutualCancel(id: string, cancellationReason?: string): Promise<Session> {
+  await delay(400);
+  const userId = currentUserId();
+  const db = getDb();
+  const session = db.sessions.find((s) => s.id === id);
+  if (!session) throwAppError(404, 'We could not find that session.');
+  if (!['ACCEPTED', 'REQUESTED'].includes(session.status))
+    throwAppError(400, 'Mutual cancellation is only available for active sessions.');
+  if (session.mutualCancelRequestedBy === userId)
+    throwAppError(409, 'You already requested a mutual cancellation. Waiting for the other party.');
+
+  const now = new Date().toISOString();
+  const otherRequested = session.mutualCancelRequestedBy && session.mutualCancelRequestedBy !== userId;
+
+  if (otherRequested) {
+    session.status = 'CANCELLED';
+    session.cancelledBy = 'MUTUAL';
+    session.cancellationReason = cancellationReason ?? 'MUTUAL_AGREEMENT';
+    session.notes = 'Cancelled by mutual agreement — no penalty applied.';
+    session.updatedAt = now;
+    refundSessionFunds(session);
+  } else {
+    session.mutualCancelRequestedBy = userId;
+    session.updatedAt = now;
+  }
   saveDb();
   return session;
 }

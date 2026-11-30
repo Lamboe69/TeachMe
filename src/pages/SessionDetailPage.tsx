@@ -185,7 +185,7 @@ export function SessionDetailPage() {
           </Card>
 
           <div className="mt-6">
-            <SessionChat sessionId={session.id} />
+            <SessionChat session={session} />
           </div>
 
           <section aria-labelledby="actions-heading" className="mt-6">

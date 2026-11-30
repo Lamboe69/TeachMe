@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ug.tutorug.api.util.CancellationPolicy;
 import ug.tutorug.api.config.AppProperties;
 import ug.tutorug.api.domain.Escrow;
 import ug.tutorug.api.domain.EscrowStatus;
@@ -198,7 +199,7 @@ public class WalletService {
                 session.getId());
     }
 
-    /** Returns held funds to the student when a request is declined or cancelled. */
+    /** Returns held funds to the student when a request is declined or cancelled (no penalty). */
     @Transactional
     public void refundSessionFunds(TutoringSession session) {
         Escrow escrow = escrowRepository.findById(session.getId()).orElse(null);
@@ -225,6 +226,126 @@ public class WalletService {
                 studentWallet.getAvailableBalance(),
                 "Refund for " + session.getSubject() + " session · " + session.getTutor().getFullName(),
                 session.getId());
+    }
+
+    /**
+     * Cancels an ACCEPTED session with the appropriate penalty applied.
+     *
+     * <p>Student cancels: student loses a percentage (time-tiered, first-time grace),
+     * tutor gets compensation, platform keeps the rest.
+     *
+     * <p>Tutor cancels: student gets full refund, tutor is debited a penalty from
+     * their own wallet. If the tutor's balance is insufficient the shortfall is
+     * recorded as a debt and deducted from future earnings.
+     */
+    @Transactional
+    public void cancelWithPenalty(TutoringSession session, boolean cancelledByTutor,
+            CancellationPolicy.Preview preview) {
+        Escrow escrow = escrowRepository.findById(session.getId()).orElse(null);
+        if (escrow == null || escrow.getStatus() != EscrowStatus.HELD) return;
+
+        Wallet studentWallet = getOrCreate(escrow.getStudentId());
+        Wallet tutorWallet   = getOrCreate(escrow.getTutorId());
+        long tutorEscrowNet  = netOf(escrow.getAmount());
+        Instant now          = Instant.now();
+
+        // Release escrow on both sides
+        studentWallet.setEscrowBalance(Math.max(0, studentWallet.getEscrowBalance() - escrow.getAmount()));
+        tutorWallet.setEscrowBalance(Math.max(0, tutorWallet.getEscrowBalance() - tutorEscrowNet));
+
+        if (cancelledByTutor) {
+            // Student gets full refund
+            studentWallet.setAvailableBalance(studentWallet.getAvailableBalance() + escrow.getAmount());
+            studentWallet.setUpdatedAt(now);
+            walletRepository.save(studentWallet);
+
+            // Tutor pays penalty from own wallet; shortfall becomes debt
+            long penalty  = preview.tutorDebitAmount();
+            long canPay   = Math.min(penalty, tutorWallet.getAvailableBalance());
+            long debt     = penalty - canPay;
+            tutorWallet.setAvailableBalance(tutorWallet.getAvailableBalance() - canPay);
+            tutorWallet.setDebtBalance(tutorWallet.getDebtBalance() + debt);
+            tutorWallet.setAcceptedCancellationCount(tutorWallet.getAcceptedCancellationCount() + 1);
+            tutorWallet.setUpdatedAt(now);
+            walletRepository.save(tutorWallet);
+
+            User student = userRepository.findById(escrow.getStudentId()).orElseThrow();
+            User tutor   = userRepository.findById(escrow.getTutorId()).orElseThrow();
+            record(student, WalletTransactionType.REFUND, escrow.getAmount(),
+                    studentWallet.getAvailableBalance(),
+                    "Full refund — tutor cancelled " + session.getSubject() + " session",
+                    session.getId());
+            if (canPay > 0) {
+                record(tutor, WalletTransactionType.CANCELLATION_PENALTY, -canPay,
+                        tutorWallet.getAvailableBalance(),
+                        "Cancellation penalty for " + session.getSubject() + " session"
+                                + (preview.isFirstTimeGrace() ? " (first-time 50% grace applied)" : ""),
+                        session.getId());
+            }
+            if (debt > 0) {
+                record(tutor, WalletTransactionType.PENALTY_DEBT, -debt,
+                        tutorWallet.getAvailableBalance(),
+                        "Penalty debt recorded — will be deducted from next earning",
+                        session.getId());
+            }
+        } else {
+            // Student cancelled — partial refund
+            long refund      = preview.refundToStudent();
+            long toTutor     = preview.compensationToTutor();
+
+            studentWallet.setAvailableBalance(studentWallet.getAvailableBalance() + refund);
+            studentWallet.setAcceptedCancellationCount(studentWallet.getAcceptedCancellationCount() + 1);
+            studentWallet.setUpdatedAt(now);
+            walletRepository.save(studentWallet);
+
+            tutorWallet.setAvailableBalance(tutorWallet.getAvailableBalance() + toTutor);
+            tutorWallet.setUpdatedAt(now);
+            walletRepository.save(tutorWallet);
+
+            User student = userRepository.findById(escrow.getStudentId()).orElseThrow();
+            User tutor   = userRepository.findById(escrow.getTutorId()).orElseThrow();
+            String graceSuffix = preview.isFirstTimeGrace() ? " (first-time 50% grace applied)" : "";
+            record(student, WalletTransactionType.REFUND, refund,
+                    studentWallet.getAvailableBalance(),
+                    "Partial refund after cancellation penalty" + graceSuffix + " · " + session.getSubject(),
+                    session.getId());
+            record(student, WalletTransactionType.CANCELLATION_PENALTY, -preview.penaltyAmount(),
+                    studentWallet.getAvailableBalance(),
+                    "Cancellation penalty " + preview.tier() + " tier" + graceSuffix,
+                    session.getId());
+            if (toTutor > 0) {
+                record(tutor, WalletTransactionType.CANCELLATION_COMPENSATION, toTutor,
+                        tutorWallet.getAvailableBalance(),
+                        "Compensation for student cancellation · " + session.getSubject(),
+                        session.getId());
+            }
+        }
+
+        // Deduct any existing debt from this earning (tutor side)
+        if (!cancelledByTutor) {
+            deductDebtIfAny(tutorWallet, session.getId());
+        }
+
+        escrow.setStatus(EscrowStatus.REFUNDED);
+        escrowRepository.save(escrow);
+    }
+
+    /** If the wallet has a recorded debt, deduct as much as the available balance allows. */
+    @Transactional
+    public void deductDebtIfAny(Wallet wallet, String sessionId) {
+        if (wallet.getDebtBalance() <= 0) return;
+        long deduct = Math.min(wallet.getDebtBalance(), wallet.getAvailableBalance());
+        if (deduct <= 0) return;
+        wallet.setAvailableBalance(wallet.getAvailableBalance() - deduct);
+        wallet.setDebtBalance(wallet.getDebtBalance() - deduct);
+        wallet.setUpdatedAt(Instant.now());
+        walletRepository.save(wallet);
+        User user = userRepository.findById(wallet.getId()).orElse(null);
+        if (user != null) {
+            record(user, WalletTransactionType.CANCELLATION_PENALTY, -deduct,
+                    wallet.getAvailableBalance(),
+                    "Penalty debt recovered from earnings", sessionId);
+        }
     }
 
     private long netOf(long amount) {

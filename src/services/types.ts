@@ -9,6 +9,7 @@ import type {
   WithdrawRequest,
 } from '@/types/api';
 import type {
+  CancelPreview,
   Page,
   Review,
   Session,
@@ -21,17 +22,11 @@ import type {
   WalletTransaction,
 } from '@/types';
 
-/**
- * The contract every service implementation must satisfy.
- * The live (Axios) services and the demo (mock) services both satisfy it, so
- * components never need to know which one is active.
- */
 export interface AuthService {
   register(payload: RegisterRequest): Promise<LoginResponse>;
   login(payload: LoginRequest): Promise<LoginResponse>;
   me(): Promise<User>;
   logout(): Promise<void>;
-  /** Optional — only implemented once the backend supports password resets. */
   requestPasswordReset(email: string): Promise<void>;
 }
 
@@ -46,10 +41,12 @@ export interface SessionsService {
   listMine(): Promise<Session[]>;
   get(id: string): Promise<Session>;
   create(payload: CreateSessionRequest): Promise<Session>;
-  updateStatus(id: string, status: string, reason?: string): Promise<Session>;
-  /** Chat available to both parties once the session fee has been paid. */
+  updateStatus(id: string, status: string, reason?: string, cancellationReason?: string): Promise<Session>;
+  getCancelPreview(id: string): Promise<CancelPreview>;
+  requestMutualCancel(id: string, cancellationReason?: string): Promise<Session>;
   listMessages(sessionId: string): Promise<SessionMessage[]>;
   sendMessage(sessionId: string, body: string): Promise<SessionMessage>;
+  createChatTicket(sessionId: string): Promise<string>;
 }
 
 export interface ReviewsService {
@@ -64,9 +61,7 @@ export interface UsersService {
 export interface WalletService {
   getWallet(): Promise<Wallet>;
   listTransactions(): Promise<WalletTransaction[]>;
-  /** Load the wallet with money from MTN MoMo or Airtel Money. */
   topUp(payload: TopUpRequest): Promise<Wallet>;
-  /** Send available funds back to the user's mobile money account. */
   withdraw(payload: WithdrawRequest): Promise<Wallet>;
 }
 

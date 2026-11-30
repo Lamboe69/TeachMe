@@ -39,7 +39,7 @@ export function AuthLayout({
       <DemoBanner />
       <header className="border-b border-ink-200 bg-white">
         <div className="container-page flex h-16 items-center justify-between">
-          <Logo />
+          <Logo variant="light" />
           <Link
             to="/"
             className="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900"

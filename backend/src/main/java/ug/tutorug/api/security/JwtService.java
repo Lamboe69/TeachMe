@@ -17,6 +17,9 @@ import ug.tutorug.api.domain.User;
 @Service
 public class JwtService {
 
+    private static final String CHAT_SCOPE = "chat";
+    private static final long CHAT_TICKET_SECONDS = 60;
+
     private final SecretKey key;
     private final long expirationMillis;
     private final String issuer;
@@ -41,8 +44,43 @@ public class JwtService {
                 .compact();
     }
 
-    /** Returns the user id encoded in the token, or empty when it is invalid. */
+    /**
+     * Short-lived credential used only to open a chat WebSocket. Keeping it
+     * separate from the access token means the long-lived token never has to
+     * appear in a URL.
+     */
+    public String generateChatTicket(String userId, String sessionId) {
+        Instant now = Instant.now();
+        return Jwts.builder()
+                .subject(userId)
+                .issuer(issuer)
+                .claim("scope", CHAT_SCOPE)
+                .claim("sessionId", sessionId)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plusSeconds(CHAT_TICKET_SECONDS)))
+                .signWith(key)
+                .compact();
+    }
+
+    /** Returns the user id encoded in an access token, or empty when invalid. */
     public Optional<String> extractUserId(String token) {
+        return parseClaims(token)
+                .filter(claims -> !CHAT_SCOPE.equals(claims.get("scope", String.class)))
+                .map(Claims::getSubject);
+    }
+
+    /** Resolve a chat ticket and the session it was issued for. */
+    public Optional<ChatTicket> extractChatTicket(String token) {
+        return parseClaims(token)
+                .filter(claims -> CHAT_SCOPE.equals(claims.get("scope", String.class)))
+                .filter(claims -> claims.getSubject() != null)
+                .filter(claims -> claims.get("sessionId", String.class) != null)
+                .map(claims -> new ChatTicket(
+                        claims.getSubject(),
+                        claims.get("sessionId", String.class)));
+    }
+
+    private Optional<Claims> parseClaims(String token) {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(key)
@@ -50,9 +88,12 @@ public class JwtService {
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
-            return Optional.ofNullable(claims.getSubject());
+            return Optional.of(claims);
         } catch (JwtException | IllegalArgumentException ex) {
             return Optional.empty();
         }
+    }
+
+    public record ChatTicket(String userId, String sessionId) {
     }
 }

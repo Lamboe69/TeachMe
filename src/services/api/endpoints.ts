@@ -25,13 +25,16 @@ export const API_ENDPOINTS = {
     subjects: '/api/tutors/subjects',
   },
   sessions: {
-    /** Sessions belonging to the authenticated user (student or tutor). */
     mine: '/api/sessions/my',
     create: '/api/sessions',
     byId: (id: string) => `/api/sessions/${id}`,
     status: (id: string) => `/api/sessions/${id}/status`,
+    cancelPreview: (id: string) => `/api/sessions/${id}/cancel-preview`,
+    mutualCancel: (id: string) => `/api/sessions/${id}/mutual-cancel`,
     reviews: (id: string) => `/api/sessions/${id}/reviews`,
     messages: (id: string) => `/api/sessions/${id}/messages`,
+    wsTicket: (id: string) => `/api/sessions/${id}/ws-ticket`,
+    socket: (id: string) => `/ws/sessions/${id}`,
   },
   users: {
     me: '/api/users/me',

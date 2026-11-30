@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { GraduationCap, Shield, Star, Wallet } from 'lucide-react';
+import { LogoMark } from '@/components/layout/Logo';
 
 const quotes = [
   { text: "Found the perfect tutor for Calculus in one day. Lifesaver!", uni: "Makerere University" },
@@ -35,10 +36,8 @@ export function BrandStage({ mode = 'login', role = 'learner' }: { mode?: 'login
       <div className="absolute -right-32 bottom-40 h-80 w-80 rounded-full bg-emerald-400/20 blur-3xl" aria-hidden="true" />
 
       <div className="relative">
-        <div className="flex items-center gap-2.5">
-          <div className="grid h-12 w-12 place-items-center rounded-xl bg-white shadow-lg">
-            <GraduationCap className="h-7 w-7 text-green-700" aria-hidden="true" />
-          </div>
+        <div className="flex items-center gap-3">
+          <LogoMark className="h-14 w-14" />
           <span className="font-display text-2xl font-extrabold text-white">TutorUG</span>
         </div>
         
@@ -134,7 +133,7 @@ export function BrandStage({ mode = 'login', role = 'learner' }: { mode?: 'login
           </div>
           <div className="flex items-center gap-2">
             <GraduationCap className="h-4 w-4 text-amber-400" />
-            <span>Verified university students</span>
+            <span>University student tutors</span>
           </div>
         </div>
       </div>

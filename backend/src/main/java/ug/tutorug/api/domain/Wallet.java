@@ -32,6 +32,13 @@ public class Wallet {
     @Column(nullable = false)
     private long escrowBalance;
 
+    /** Penalty debt owed by this user (always >= 0). Deducted from next earning. */
+    @Column(nullable = false)
+    private long debtBalance;
+
+    /** How many accepted sessions this user has cancelled (for first-time grace). */
+    @Column(nullable = false)
+    private int acceptedCancellationCount;
     @Column(nullable = false, length = 3)
     private String currency = "UGX";
 
@@ -68,6 +75,22 @@ public class Wallet {
 
     public void setEscrowBalance(long escrowBalance) {
         this.escrowBalance = escrowBalance;
+    }
+
+    public long getDebtBalance() {
+        return debtBalance;
+    }
+
+    public void setDebtBalance(long debtBalance) {
+        this.debtBalance = Math.max(0, debtBalance);
+    }
+
+    public int getAcceptedCancellationCount() {
+        return acceptedCancellationCount;
+    }
+
+    public void setAcceptedCancellationCount(int acceptedCancellationCount) {
+        this.acceptedCancellationCount = acceptedCancellationCount;
     }
 
     public String getCurrency() {

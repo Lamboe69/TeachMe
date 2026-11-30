@@ -2,21 +2,17 @@ import { useState } from 'react';
 import { Check, CheckCircle2, Star, X } from 'lucide-react';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { CancelDialog } from './CancelDialog';
 import { useSessionMutations } from '@/hooks/useSessionMutations';
 import { useToast } from '@/context/ToastContext';
 import { useAuth } from '@/context/AuthContext';
+import { services } from '@/services';
+import { toAppError } from '@/utils/apiError';
 import type { Session } from '@/types';
 import { getSessionActions } from '@/utils/sessionPermissions';
 
 type PendingKind = 'reject' | 'complete' | 'cancel' | null;
 
-/**
- * The actions the backend permits for a session.
- *
- * Every action calls the API first; the UI is only updated once the server
- * has confirmed the new state. The backend remains the authority — if it
- * refuses an action we show the returned error.
- */
 export function SessionActions({
   session,
   onUpdated,
@@ -30,24 +26,21 @@ export function SessionActions({
   const { user } = useAuth();
   const [pending, setPending] = useState<PendingKind>(null);
   const { pendingAction, accept, reject, complete, cancel } = useSessionMutations(onUpdated);
+  const [mutualLoading, setMutualLoading] = useState(false);
 
   const actions = getSessionActions(session, user);
   const size = compact ? 'sm' : 'md';
-  const busy = pendingAction !== null;
+  const busy = pendingAction !== null || mutualLoading;
 
   const handleAccept = async () => {
     const updated = await accept(session);
-    if (updated) {
-      toast.success('Booking accepted', 'The student has been notified.');
-    }
+    if (updated) toast.success('Booking accepted', 'The student has been notified.');
   };
 
   const handleReject = async () => {
     const updated = await reject(session);
     setPending(null);
-    if (updated) {
-      toast.success('Request declined', 'The student has been notified.');
-    }
+    if (updated) toast.success('Request declined', 'The student has been notified.');
   };
 
   const handleComplete = async () => {
@@ -57,74 +50,66 @@ export function SessionActions({
       if (updated.status === 'COMPLETED') {
         toast.success('Session completed', 'Both parties confirmed. The tutor has been paid.');
       } else {
-        toast.success(
-          'Confirmation recorded',
-          'Waiting for the other party to confirm before payment is released.',
-        );
+        toast.success('Confirmation recorded', 'Waiting for the other party to confirm.');
       }
     }
   };
 
-  const handleCancel = async () => {
-    const updated = await cancel(session);
+  const handleCancel = async (cancellationReason: string, notes: string) => {
+    const updated = await cancel(session, notes || undefined, cancellationReason);
     setPending(null);
-    if (updated) {
-      toast.success('Session cancelled');
+    if (updated) toast.success('Session cancelled');
+  };
+
+  const handleMutualCancel = async (cancellationReason: string) => {
+    setMutualLoading(true);
+    try {
+      const updated = await services.sessions.requestMutualCancel(session.id, cancellationReason);
+      onUpdated(updated);
+      setPending(null);
+      if (updated.status === 'CANCELLED') {
+        toast.success('Session cancelled', 'Both parties agreed — full refund, no penalty.');
+      } else {
+        toast.success('Mutual cancel requested', 'The other party has 24 hours to agree.');
+      }
+    } catch (err) {
+      toast.error(toAppError(err).message);
+    } finally {
+      setMutualLoading(false);
     }
   };
 
   return (
     <>
       <div data-testid="session-actions" className="flex flex-wrap gap-2">
-        {actions.canAccept ? (
-          <Button
-            size={size}
-            variant="success"
-            leftIcon={Check}
-            loading={pendingAction === 'accept'}
-            disabled={busy}
-            onClick={handleAccept}
-          >
+        {actions.canAccept && (
+          <Button size={size} variant="success" leftIcon={Check}
+            loading={pendingAction === 'accept'} disabled={busy} onClick={handleAccept}>
             Accept
           </Button>
-        ) : null}
-
-        {actions.canReject ? (
-          <Button
-            size={size}
-            variant="outline"
-            leftIcon={X}
-            disabled={busy}
-            onClick={() => setPending('reject')}
-          >
+        )}
+        {actions.canReject && (
+          <Button size={size} variant="outline" leftIcon={X}
+            disabled={busy} onClick={() => setPending('reject')}>
             Decline
           </Button>
-        ) : null}
-
-        {actions.canComplete ? (
-          <Button
-            size={size}
-            variant="success"
-            leftIcon={CheckCircle2}
-            loading={pendingAction === 'complete'}
-            disabled={busy}
-            onClick={() => setPending('complete')}
-          >
+        )}
+        {actions.canComplete && (
+          <Button size={size} variant="success" leftIcon={CheckCircle2}
+            loading={pendingAction === 'complete'} disabled={busy} onClick={() => setPending('complete')}>
             Confirm session happened
           </Button>
-        ) : null}
-
-        {actions.canReview ? (
+        )}
+        {actions.canReview && (
           <ButtonLink to={`/sessions/${session.id}/feedback`} size={size} variant="primary" leftIcon={Star}>
             Leave a review
           </ButtonLink>
-        ) : null}
-
-        {actions.canCancel ? (
+        )}
+        {actions.canCancel && (
           <Button size={size} variant="ghost" disabled={busy} onClick={() => setPending('cancel')}>
-            Cancel session
+            {session.mutualCancelRequestedBy ? 'Cancel / view mutual request' : 'Cancel session'}
           </Button>
-        ) : null}
+        )}
       </div>
 
       <ConfirmDialog
@@ -149,14 +134,12 @@ export function SessionActions({
         onClose={() => setPending(null)}
       />
 
-      <ConfirmDialog
+      <CancelDialog
         open={pending === 'cancel'}
-        title="Cancel this session?"
-        description="Cancelling cannot be undone. Consider agreeing a new time with the other person instead."
-        confirmLabel="Yes, cancel session"
-        confirmVariant="danger"
-        loading={pendingAction === 'cancel'}
+        session={session}
+        loading={pendingAction === 'cancel' || mutualLoading}
         onConfirm={handleCancel}
+        onMutualCancel={handleMutualCancel}
         onClose={() => setPending(null)}
       />
     </>

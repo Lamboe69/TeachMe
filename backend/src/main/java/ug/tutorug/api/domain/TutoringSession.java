@@ -59,6 +59,19 @@ public class TutoringSession {
     @Column(length = 2000)
     private String notes;
 
+    /** Who triggered the cancellation: student id or tutor id. */
+    private String cancelledBy;
+
+    /** Structured reason code chosen from the dropdown. */
+    @Column(length = 100)
+    private String cancellationReason;
+
+    /** User id who requested a mutual (no-penalty) cancellation. */
+    private String mutualCancelRequestedBy;
+
+    /** When the mutual-cancel request was made (expires after 24 h). */
+    private Instant mutualCancelRequestedAt;
+
     private Instant studentConfirmedAt;
 
     private Instant tutorConfirmedAt;
@@ -152,6 +165,38 @@ public class TutoringSession {
 
     public void setNotes(String notes) {
         this.notes = notes;
+    }
+
+    public String getCancelledBy() {
+        return cancelledBy;
+    }
+
+    public void setCancelledBy(String cancelledBy) {
+        this.cancelledBy = cancelledBy;
+    }
+
+    public String getCancellationReason() {
+        return cancellationReason;
+    }
+
+    public void setCancellationReason(String cancellationReason) {
+        this.cancellationReason = cancellationReason;
+    }
+
+    public String getMutualCancelRequestedBy() {
+        return mutualCancelRequestedBy;
+    }
+
+    public void setMutualCancelRequestedBy(String mutualCancelRequestedBy) {
+        this.mutualCancelRequestedBy = mutualCancelRequestedBy;
+    }
+
+    public Instant getMutualCancelRequestedAt() {
+        return mutualCancelRequestedAt;
+    }
+
+    public void setMutualCancelRequestedAt(Instant mutualCancelRequestedAt) {
+        this.mutualCancelRequestedAt = mutualCancelRequestedAt;
     }
 
     public Instant getStudentConfirmedAt() {

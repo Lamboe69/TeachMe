@@ -20,7 +20,10 @@ public record SessionResponse(
         boolean hasReview,
         String reviewId,
         String createdAt,
-        String updatedAt) {
+        String updatedAt,
+        String cancelledBy,
+        String cancellationReason,
+        String mutualCancelRequestedBy) {
 
     public static SessionResponse from(
             TutoringSession session, TutorResponse tutor, UserResponse student) {
@@ -46,6 +49,9 @@ public record SessionResponse(
                 session.isHasReview(),
                 session.getReviewId(),
                 session.getCreatedAt() == null ? null : session.getCreatedAt().toString(),
-                session.getUpdatedAt() == null ? null : session.getUpdatedAt().toString());
+                session.getUpdatedAt() == null ? null : session.getUpdatedAt().toString(),
+                session.getCancelledBy(),
+                session.getCancellationReason(),
+                session.getMutualCancelRequestedBy());
     }
 }

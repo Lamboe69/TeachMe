@@ -41,12 +41,13 @@ export function getSessionActions(session: Session, user: User | null): SessionA
   if (isTutorOwner(session, user)) {
     switch (status) {
       case 'REQUESTED':
-        return { ...NO_ACTIONS, canAccept: true, canReject: true };
+        return { ...NO_ACTIONS, canAccept: true, canReject: true, canMessage: true };
       case 'ACCEPTED':
         return {
           ...NO_ACTIONS,
           canComplete: !session.tutorConfirmedAt && isPast(session),
           canCancel: true,
+          canMessage: true,
         };
       default:
         return NO_ACTIONS;

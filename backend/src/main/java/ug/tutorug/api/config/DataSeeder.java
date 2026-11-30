@@ -81,17 +81,17 @@ public class DataSeeder implements CommandLineRunner {
         User mary = createUser("Mary Namutebi", "mary.demo@tutorug.ug", UserRole.STUDENT);
 
         User sarah = createTutor("Sarah Namutebi", "sarah.demo@tutorug.ug",
-                List.of("Mathematics", "Physics"), 40_000, "Kampala", 6, 4.8);
+                List.of("Mathematics", "Physics"), 40_000, "Kampala", 2, 4.8);
         User brian = createTutor("Brian Odong", "brian.demo@tutorug.ug",
-                List.of("Chemistry", "Biology"), 35_000, "Kampala", 4, 4.6);
+                List.of("Chemistry", "Biology"), 35_000, "Kampala", 2, 4.6);
         User grace = createTutor("Grace Nakimera", "grace.demo@tutorug.ug",
-                List.of("English", "Literature"), 30_000, "Kampala", 5, 4.9);
+                List.of("English", "Literature"), 30_000, "Kampala", 3, 4.9);
         createTutor("Isaac Mugisha", "isaac.demo@tutorug.ug",
-                List.of("Computer Science", "Mathematics"), 55_000, "Kampala", 8, 4.7);
+                List.of("Computer Science", "Mathematics"), 55_000, "Kampala", 3, 4.7);
         createTutor("Juliet Achieng", "juliet.demo@tutorug.ug",
-                List.of("Economics", "Statistics"), 45_000, "Kampala", 3, 4.4);
+                List.of("Economics", "Statistics"), 45_000, "Kampala", 2, 4.4);
         createTutor("Peter Wasswa", "peter.demo@tutorug.ug",
-                List.of("Mathematics", "Chemistry"), 30_000, "Entebbe", 7, 4.5);
+                List.of("Mathematics", "Chemistry"), 30_000, "Entebbe", 4, 4.5);
 
         Wallet maryWallet = walletService.getOrCreate(mary.getId());
         maryWallet.setAvailableBalance(500_000);

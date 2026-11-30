@@ -125,6 +125,20 @@ class ApiIntegrationTest {
                 .andReturn();
         assertThat(message.getResponse().getStatus()).isEqualTo(200);
 
+        // Live chat socket credential.
+        MvcResult chatTicket = mockMvc.perform(post("/api/sessions/" + sessionId + "/ws-ticket")
+                        .header("Authorization", "Bearer " + studentToken))
+                .andReturn();
+        assertThat(chatTicket.getResponse().getStatus()).isEqualTo(200);
+        String ticket = json(chatTicket).get("ticket").asText();
+        assertThat(ticket).isNotBlank();
+
+        // A chat ticket is not an access token and must not authenticate REST calls.
+        MvcResult ticketAsBearer = mockMvc.perform(get("/api/auth/me")
+                        .header("Authorization", "Bearer " + ticket))
+                .andReturn();
+        assertThat(ticketAsBearer.getResponse().getStatus()).isEqualTo(401);
+
         // Move the session into the past so it can be confirmed.
         TutoringSession session = sessionRepository.findById(sessionId).orElseThrow();
         session.setScheduledAt(LocalDateTime.now(KAMPALA).minusHours(2));

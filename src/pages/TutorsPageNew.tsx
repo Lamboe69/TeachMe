@@ -344,7 +344,7 @@ export function TutorsPageNew() {
                             <BookOpen className="h-3.5 w-3.5" />
                             {tutor.sessionCount} sessions
                           </span>
-                          {tutor.yearsExperience ? <span>{tutor.yearsExperience} yrs experience</span> : null}
+                          {tutor.yearsExperience ? <span>Year {tutor.yearsExperience} student</span> : null}
                         </div>
                       </div>
 

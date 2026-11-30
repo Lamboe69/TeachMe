@@ -1,7 +1,22 @@
 import { Link } from 'react-router-dom';
+import { asset } from '@/utils/asset';
 import { cn } from '@/utils/cn';
 
-/** Tutor UG wordmark + logo mark (inline SVG, no external assets). */
+/** Tutor UG logo mark, shared across the app. */
+export function LogoMark({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        'inline-grid shrink-0 place-items-center overflow-hidden rounded-xl bg-white shadow-[0_0_20px_rgba(212,255,36,0.25)] ring-2 ring-volt-400/70',
+        className,
+      )}
+    >
+      <img src={asset('/img/logo.jpeg')} alt="" className="h-full w-full object-cover" />
+    </span>
+  );
+}
+
+/** Tutor UG wordmark + logo mark. */
 export function Logo({
   className,
   variant = 'dark',
@@ -13,30 +28,14 @@ export function Logo({
 }) {
   const content = (
     <span className={cn('inline-flex items-center gap-2.5', className)}>
+      <LogoMark className="h-11 w-11" />
       <span
         className={cn(
-          'grid h-9 w-9 shrink-0 place-items-center rounded-xl',
-          variant === 'light' ? 'bg-white/10' : 'bg-volt-400',
+          'font-display text-xl font-extrabold tracking-tight',
+          variant === 'light' ? 'text-ink-900' : 'text-white',
         )}
-        aria-hidden="true"
       >
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none">
-          <path
-            d="M12 3 2.8 7.4a1 1 0 0 0 0 1.83L12 13.6l9.2-4.37a1 1 0 0 0 0-1.83L12 3Z"
-            fill={variant === 'light' ? '#ffffff' : '#030407'}
-            fillOpacity={variant === 'light' ? 0.95 : 1}
-          />
-          <path
-            d="M6 10.4v4.2c0 1.7 2.7 3.4 6 3.4s6-1.7 6-3.4v-4.2"
-            stroke={variant === 'light' ? '#ffffff' : '#030407'}
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
-          <path d="M21.2 9v5" stroke={variant === 'light' ? '#ffffff' : '#030407'} strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
-      </span>
-      <span className="text-lg font-extrabold tracking-tight text-white">
-        Tutor<span className={variant === 'light' ? 'text-accent-300' : 'text-volt-400'}>UG</span>
+        Tutor<span className={variant === 'light' ? 'text-brand-600' : 'text-volt-400'}>UG</span>
       </span>
     </span>
   );

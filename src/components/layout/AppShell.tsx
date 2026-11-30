@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
-  Calendar, Clock, GraduationCap, HelpCircle, Home,
+  Calendar, Clock, HelpCircle, Home,
   LogOut, Menu, Search, User, Wallet, X,
 } from 'lucide-react';
+import { LogoMark } from '@/components/layout/Logo';
 import { NotificationsMenu } from '@/components/layout/NotificationsMenu';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -27,9 +28,7 @@ function SidebarContent({ user, isTutor, navItems, onLogout, onClose }: { user: 
       {/* Logo */}
       <div className="flex h-20 items-center px-6" style={{ borderBottom: '1px solid rgba(21,88,201,0.2)' }}>
         <Link to="/" className="flex items-center gap-3" onClick={onClose}>
-          <div className="grid h-10 w-10 place-items-center rounded-xl shadow-lg" style={{ background: '#D4FF24', boxShadow: '0 0 20px rgba(212,255,36,0.3)' }}>
-            <GraduationCap className="h-6 w-6" style={{ color: '#030407' }} />
-          </div>
+          <LogoMark className="h-11 w-11" />
           <span className="font-display text-xl font-extrabold tracking-tight text-white">TutorUG</span>
         </Link>
       </div>

@@ -27,11 +27,19 @@ function ensureWallet(userId: string): Wallet {
     userId,
     availableBalance: 0,
     escrowBalance: 0,
+    debtBalance: 0,
+    acceptedCancellationCount: 0,
     currency: 'UGX',
     updatedAt: new Date().toISOString(),
   };
   db.wallets[userId] = wallet;
   return wallet;
+}
+
+/** Synchronous wallet lookup used by the sessions service for preview. */
+export function lookupWallet(userId: string): Wallet | null {
+  const db = getDb();
+  return db.wallets[userId] ?? null;
 }
 
 function record(
@@ -238,7 +246,7 @@ export function releaseSessionEarnings(session: Session): void {
   saveDb();
 }
 
-/** Returns held funds to the student when a request is declined or cancelled. */
+/** Returns held funds to the student when a request is declined or cancelled (no penalty). */
 export function refundSessionFunds(session: Session): void {
   const db = getDb();
   const escrow = db.escrows[session.id];
@@ -257,13 +265,70 @@ export function refundSessionFunds(session: Session): void {
 
   escrow.status = 'REFUNDED';
 
-  record(
-    escrow.studentId,
-    'REFUND',
-    escrow.amount,
-    studentWallet.availableBalance,
-    `Refund for ${session.subject} session · ${session.tutor.fullName}`,
-    session.id,
-  );
+  record(escrow.studentId, 'REFUND', escrow.amount, studentWallet.availableBalance,
+    `Refund for ${session.subject} session · ${session.tutor.fullName}`, session.id);
+  saveDb();
+}
+
+/**
+ * Cancel an ACCEPTED session with the appropriate penalty.
+ * Mirrors the backend CancellationPolicy logic.
+ */
+export function cancelWithPenalty(
+  session: Session,
+  cancelledByTutor: boolean,
+  penaltyAmount: number,
+  refundToStudent: number,
+  compensationToTutor: number,
+  isFirstTimeGrace: boolean,
+): void {
+  const db = getDb();
+  const escrow = db.escrows[session.id];
+  if (!escrow || escrow.status !== 'HELD') return;
+
+  const fee = Math.round((escrow.amount * PLATFORM_FEE_PERCENT) / 100);
+  const tutorNet = Math.max(0, escrow.amount - fee);
+  const graceSuffix = isFirstTimeGrace ? ' (first-time 50% grace applied)' : '';
+  const now = new Date().toISOString();
+
+  const studentWallet = ensureWallet(escrow.studentId);
+  const tutorWallet = ensureWallet(escrow.tutorId);
+
+  // Release escrow
+  studentWallet.escrowBalance = Math.max(0, studentWallet.escrowBalance - escrow.amount);
+  tutorWallet.escrowBalance = Math.max(0, tutorWallet.escrowBalance - tutorNet);
+
+  if (cancelledByTutor) {
+    studentWallet.availableBalance += escrow.amount; // full refund
+    const canPay = Math.min(penaltyAmount, tutorWallet.availableBalance);
+    const debt = penaltyAmount - canPay;
+    tutorWallet.availableBalance -= canPay;
+    tutorWallet.debtBalance = (tutorWallet.debtBalance ?? 0) + debt;
+    tutorWallet.acceptedCancellationCount = (tutorWallet.acceptedCancellationCount ?? 0) + 1;
+    record(escrow.studentId, 'REFUND', escrow.amount, studentWallet.availableBalance,
+      `Full refund — tutor cancelled ${session.subject} session`, session.id);
+    if (canPay > 0)
+      record(escrow.tutorId, 'CANCELLATION_PENALTY', -canPay, tutorWallet.availableBalance,
+        `Cancellation penalty${graceSuffix}`, session.id);
+    if (debt > 0)
+      record(escrow.tutorId, 'PENALTY_DEBT', -debt, tutorWallet.availableBalance,
+        'Penalty debt recorded — will be deducted from next earning', session.id);
+  } else {
+    studentWallet.availableBalance += refundToStudent;
+    studentWallet.acceptedCancellationCount = (studentWallet.acceptedCancellationCount ?? 0) + 1;
+    tutorWallet.availableBalance += compensationToTutor;
+    record(escrow.studentId, 'REFUND', refundToStudent, studentWallet.availableBalance,
+      `Partial refund after cancellation penalty${graceSuffix} · ${session.subject}`, session.id);
+    record(escrow.studentId, 'CANCELLATION_PENALTY', -penaltyAmount, studentWallet.availableBalance,
+      `Cancellation penalty${graceSuffix}`, session.id);
+    if (compensationToTutor > 0)
+      record(escrow.tutorId, 'CANCELLATION_COMPENSATION', compensationToTutor,
+        tutorWallet.availableBalance,
+        `Compensation for student cancellation · ${session.subject}`, session.id);
+  }
+
+  escrow.status = 'REFUNDED';
+  studentWallet.updatedAt = now;
+  tutorWallet.updatedAt = now;
   saveDb();
 }

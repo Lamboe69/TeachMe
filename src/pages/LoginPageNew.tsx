@@ -3,9 +3,10 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  ArrowRight, Eye, EyeOff, GraduationCap,
+  ArrowRight, Eye, EyeOff,
   Lock, Mail, Shield, ShieldCheck, Sparkles, Star,
 } from 'lucide-react';
+import { LogoMark } from '@/components/layout/Logo';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { toAppError } from '@/utils/apiError';
@@ -83,10 +84,8 @@ function LeftPanel() {
 
       <div className="relative z-10 flex flex-col justify-between h-full p-10">
         {/* Logo */}
-        <Link to="/" className="flex items-center gap-2.5">
-          <div className="grid h-11 w-11 place-items-center rounded-xl shadow-lg" style={{ background: '#D4FF24' }}>
-            <GraduationCap className="h-6 w-6" style={{ color: '#030407' }} />
-          </div>
+        <Link to="/" className="flex items-center gap-3">
+          <LogoMark className="h-14 w-14" />
           <span className="font-display text-xl font-extrabold tracking-tight text-white">TutorUG</span>
         </Link>
 
@@ -109,19 +108,11 @@ function LeftPanel() {
           <div className="mt-10 flex flex-col gap-4 max-w-sm">
             <div className="flex items-center gap-4 rounded-2xl px-5 py-4" style={{ background: 'rgba(3,4,7,0.7)', backdropFilter: 'blur(12px)', border: '1px solid rgba(21,88,201,0.4)' }}>
               <div className="grid h-12 w-12 flex-shrink-0 place-items-center rounded-xl" style={{ background: '#1558C9' }}>
-                <span className="text-sm font-black" style={{ color: '#D4FF24' }}>AK</span>
+                <Star className="h-5 w-5 fill-current" style={{ color: '#D4FF24' }} />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <p className="font-bold text-white text-sm">Akello Kizza</p>
-                  <span className="rounded-full px-2 py-0.5 text-xs font-bold" style={{ background: 'rgba(212,255,36,0.15)', color: '#D4FF24' }}>Verified</span>
-                </div>
-                <p className="text-xs text-white/50 mt-0.5">Calculus I · BSc Yr 3 · Makerere</p>
-                <div className="flex items-center gap-1.5 mt-1">
-                  <Star className="h-3 w-3 fill-current" style={{ color: '#D4FF24' }} />
-                  <span className="text-xs font-bold" style={{ color: '#D4FF24' }}>4.9</span>
-                  <span className="text-xs text-white/40">· UGX 8,000/session</span>
-                </div>
+                <p className="font-bold text-white text-sm">Find a peer who aced it</p>
+                <p className="text-xs text-white/50 mt-0.5">Browse real tutor profiles, rates and availability.</p>
               </div>
             </div>
 
@@ -130,8 +121,8 @@ function LeftPanel() {
                 <Shield className="h-5 w-5" style={{ color: '#D4FF24' }} />
               </div>
               <div>
-                <p className="font-bold text-white text-sm">Session confirmed</p>
-                <p className="text-xs text-white/50 mt-0.5">Sat 14 Jun · 14:00–15:00</p>
+                <p className="font-bold text-white text-sm">Book with confidence</p>
+                <p className="text-xs text-white/50 mt-0.5">Sessions protected by escrow</p>
               </div>
             </div>
 
@@ -140,21 +131,17 @@ function LeftPanel() {
                 <ShieldCheck className="h-5 w-5" style={{ color: '#1558C9' }} />
               </div>
               <div>
-                <p className="font-bold text-white text-sm">UGX 8,000 held securely</p>
-                <p className="text-xs text-white/50 mt-0.5">MTN MoMo · Protected</p>
+                <p className="font-bold text-white text-sm">Pay per session</p>
+                <p className="text-xs text-white/50 mt-0.5">MTN MoMo &amp; Airtel Money</p>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Bottom stats */}
-        <div className="flex items-center gap-6 pt-6" style={{ borderTop: '1px solid rgba(21,88,201,0.25)' }}>
-          {[['480+', 'Students'], ['120+', 'Tutors'], ['★ 4.8', 'Avg rating']].map(([val, lbl]) => (
-            <div key={lbl}>
-              <p className="text-lg font-black" style={{ color: '#D4FF24' }}>{val}</p>
-              <p className="text-xs text-white/50">{lbl}</p>
-            </div>
-          ))}
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-6 text-xs font-semibold text-white/50" style={{ borderTop: '1px solid rgba(21,88,201,0.25)' }}>
+          <span>Peer-to-peer tutoring</span>
+          <span>Escrow-protected payments</span>
+          <span>No subscription</span>
         </div>
       </div>
     </div>
@@ -201,9 +188,7 @@ export function LoginPageNew() {
         {/* Mobile header */}
         <div className="mb-8 flex items-center justify-between lg:hidden">
           <Link to="/" className="flex items-center gap-2.5">
-            <div className="grid h-10 w-10 place-items-center rounded-xl" style={{ background: '#D4FF24' }}>
-              <GraduationCap className="h-5 w-5" style={{ color: '#030407' }} />
-            </div>
+            <LogoMark className="h-11 w-11" />
             <span className="font-display text-lg font-extrabold text-white">TutorUG</span>
           </Link>
           <Link to="/" className="text-sm text-white/50 transition hover:text-white">← Home</Link>

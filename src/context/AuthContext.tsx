@@ -119,23 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const register = useCallback(async (payload: RegisterRequest) => {
-    const result = await services.auth.register(payload);
-
-    // If the backend created a session straight away (token returned),
-    // hydrate the user so we can send them straight into the app.
-    if (result.token) {
-      try {
-        const current = await services.auth.me();
-        if (mounted.current) {
-          setUserState(current);
-          setStatus('authenticated');
-        }
-      } catch {
-        // No session was created — the user must log in.
-      }
-    }
-
-    return result;
+    return await services.auth.register(payload);
   }, []);
 
   const logout = useCallback(async () => {

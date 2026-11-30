@@ -18,11 +18,14 @@ type Mode = 'topup' | 'withdraw' | null;
 const QUICK_AMOUNTS = [10000, 20000, 50000, 100000];
 
 const TXN_META: Record<WalletTransaction['type'], { label: string; icon: typeof ArrowDownLeft; positive: boolean }> = {
-  TOP_UP:          { label: 'Wallet top-up',    icon: ArrowDownLeft, positive: true  },
-  WITHDRAWAL:      { label: 'Withdrawal',        icon: ArrowUpRight,  positive: false },
-  SESSION_PAYMENT: { label: 'Session payment',   icon: Clock,         positive: false },
-  SESSION_EARNING: { label: 'Session earnings',  icon: Banknote,      positive: true  },
-  REFUND:          { label: 'Refund',            icon: ArrowDownLeft, positive: true  },
+  TOP_UP:                    { label: 'Wallet top-up',           icon: ArrowDownLeft, positive: true  },
+  WITHDRAWAL:                { label: 'Withdrawal',               icon: ArrowUpRight,  positive: false },
+  SESSION_PAYMENT:           { label: 'Session payment',          icon: Clock,         positive: false },
+  SESSION_EARNING:           { label: 'Session earnings',         icon: Banknote,      positive: true  },
+  REFUND:                    { label: 'Refund',                   icon: ArrowDownLeft, positive: true  },
+  CANCELLATION_PENALTY:      { label: 'Cancellation penalty',     icon: ArrowUpRight,  positive: false },
+  CANCELLATION_COMPENSATION: { label: 'Cancellation compensation',icon: ArrowDownLeft, positive: true  },
+  PENALTY_DEBT:              { label: 'Penalty debt',             icon: ArrowUpRight,  positive: false },
 };
 
 function formatTxnDate(value: string | null): string {
@@ -45,6 +48,7 @@ const TXN_TABS: Array<{ id: 'ALL' | WalletTransaction['type']; label: string }> 
   { id: 'REFUND', label: 'Refunds' },
   { id: 'SESSION_EARNING', label: 'Earnings' },
   { id: 'WITHDRAWAL', label: 'Withdrawals' },
+  { id: 'CANCELLATION_PENALTY', label: 'Penalties' },
 ];
 
 const cardStyle = { background: 'rgba(21,88,201,0.08)', border: '1px solid rgba(21,88,201,0.25)' };
@@ -203,6 +207,21 @@ export function WalletPage() {
                   {isTutor ? `Released after each session, less the ${PLATFORM_FEE_PERCENT}% TutorUG fee.` : 'Returned if a session is cancelled or declined.'}
                 </p>
               </div>
+
+              {(wallet?.debtBalance ?? 0) > 0 && (
+                <div className="rounded-2xl p-5" style={{ background: 'rgba(255,60,60,0.08)', border: '1px solid rgba(255,60,60,0.3)' }}>
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold" style={{ color: '#ff8080' }}>Outstanding debt</p>
+                    <div className="grid h-9 w-9 place-items-center rounded-lg" style={{ background: 'rgba(255,60,60,0.15)' }}>
+                      <ArrowUpRight className="h-4 w-4" style={{ color: '#ff8080' }} />
+                    </div>
+                  </div>
+                  <p className="mt-2 text-2xl font-black text-white">{formatUGX(wallet!.debtBalance)}</p>
+                  <p className="mt-1 text-xs" style={{ color: 'rgba(255,128,128,0.7)' }}>
+                    Cancellation penalty debt — deducted automatically from your next earning.
+                  </p>
+                </div>
+              )}
 
               <div className="rounded-2xl p-5" style={cardStyle}>
                 <div className="flex items-center justify-between">

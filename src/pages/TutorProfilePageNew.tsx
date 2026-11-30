@@ -16,6 +16,7 @@ import {
   User,
   Wallet,
 } from 'lucide-react';
+import { LogoMark } from '@/components/layout/Logo';
 import { useAsyncData } from '@/hooks/useAsyncData';
 import { useAuth } from '@/context/AuthContext';
 import { services } from '@/services';
@@ -31,10 +32,8 @@ function Shell({ children }: { children: React.ReactNode }) {
       <div className="flex">
         <aside className="hidden lg:flex lg:w-72 lg:flex-col lg:fixed lg:inset-y-0 bg-gradient-to-b from-night-900 to-night-950 border-r border-[rgba(21,88,201,0.25)] shadow-[4px_0_24px_rgba(0,0,0,0.4)]">
           <div className="flex h-20 items-center px-6 border-b border-[rgba(21,88,201,0.2)]">
-            <Link to="/" className="flex items-center gap-2.5">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-volt-400 shadow-[0_0_20px_rgba(212,255,36,0.3)]">
-                <GraduationCap className="h-6 w-6 text-night-950" />
-              </div>
+            <Link to="/" className="flex items-center gap-3">
+              <LogoMark className="h-12 w-12" />
               <span className="font-display text-xl font-extrabold text-white">TutorUG</span>
             </Link>
           </div>
@@ -205,7 +204,7 @@ export function TutorProfilePageNew() {
               <div className="flex h-full items-center justify-end px-6">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-bold text-white backdrop-blur">
                   <BadgeCheck className="h-4 w-4" />
-                  Verified peer tutor
+                  Peer tutor
                 </span>
               </div>
             </div>
@@ -262,7 +261,7 @@ export function TutorProfilePageNew() {
                   <div>
                     <dt className="text-xs font-medium text-white/45">Experience</dt>
                     <dd className="text-sm font-bold text-white">
-                      {tutor.yearsExperience ? `${tutor.yearsExperience} years` : 'Not specified'}
+                      {tutor.yearsExperience ? `Year ${tutor.yearsExperience} student` : 'Not specified'}
                     </dd>
                   </div>
                 </div>

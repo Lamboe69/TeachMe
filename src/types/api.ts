@@ -40,6 +40,7 @@ export interface CreateSessionRequest {
 export interface UpdateSessionStatusRequest {
   status: string;
   reason?: string;
+  cancellationReason?: string;
 }
 
 export interface CreateReviewRequest {

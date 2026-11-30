@@ -24,7 +24,7 @@ export function useSessionMutations(onUpdated?: (session: Session) => void) {
   const [error, setError] = useState<AppError | null>(null);
 
   const run = useCallback(
-    async (session: Session, action: SessionAction, reason?: string): Promise<Session | null> => {
+    async (session: Session, action: SessionAction, reason?: string, cancellationReason?: string): Promise<Session | null> => {
       setPendingAction(action);
       setError(null);
       try {
@@ -32,6 +32,7 @@ export function useSessionMutations(onUpdated?: (session: Session) => void) {
           session.id,
           STATUS_FOR_ACTION[action],
           reason,
+          cancellationReason,
         );
         onUpdated?.(updated);
         return updated;
@@ -53,7 +54,8 @@ export function useSessionMutations(onUpdated?: (session: Session) => void) {
   );
   const complete = useCallback((session: Session) => run(session, 'complete'), [run]);
   const cancel = useCallback(
-    (session: Session, reason?: string) => run(session, 'cancel', reason),
+    (session: Session, reason?: string, cancellationReason?: string) =>
+      run(session, 'cancel', reason, cancellationReason),
     [run],
   );
 

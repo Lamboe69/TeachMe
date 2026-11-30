@@ -53,7 +53,8 @@ public class SecurityConfig {
                                 "/api/auth/forgot-password",
                                 "/error",
                                 "/h2-console/**",
-                                "/actuator/health")
+                                "/actuator/health",
+                                "/ws/**")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/tutors", "/api/tutors/**").permitAll()
                         .anyRequest().authenticated())

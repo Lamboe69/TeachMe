@@ -254,6 +254,9 @@ export function mapSession(dto: unknown): Session {
     reviewId: reviewId ?? asString(asRecord(reviewDto)['id']),
     createdAt: asString(pick(d, 'createdAt', 'created_at')),
     updatedAt: asString(pick(d, 'updatedAt', 'updated_at')),
+    cancelledBy: asString(pick(d, 'cancelledBy', 'cancelled_by')),
+    cancellationReason: asString(pick(d, 'cancellationReason', 'cancellation_reason')),
+    mutualCancelRequestedBy: asString(pick(d, 'mutualCancelRequestedBy', 'mutual_cancel_requested_by')),
   };
 }
 

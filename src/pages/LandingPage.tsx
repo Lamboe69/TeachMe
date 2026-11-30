@@ -1,14 +1,20 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import {
   ArrowRight, BookOpen, Calendar, CalendarDays, Check, ChevronDown, Clock,
-  GraduationCap, Heart, LayoutDashboard, Menu, MessageCircle, Quote, Search,
+  Heart, LayoutDashboard, Menu, MessageCircle, Quote, Search,
   Shield, Sparkles, Star, TrendingUp, Wallet, X, XCircle,
 } from 'lucide-react';
+import { LogoMark } from '@/components/layout/Logo';
+import { Avatar } from '@/components/ui/Avatar';
 import { PLATFORM_FEE_PERCENT } from '@/app/config';
 import { FAQS, HOW_IT_WORKS } from '@/content/faq';
+import { useAsyncData } from '@/hooks/useAsyncData';
+import { services } from '@/services';
 import { asset } from '@/utils/asset';
+import { formatRate } from '@/utils/format';
+import type { TutorSummary } from '@/types';
 
 /* ── Scroll-fade hook ── */
 function useFadeIn() {
@@ -26,32 +32,6 @@ function useFadeIn() {
 }
 
 /* ── Animated counter hook ── */
-function useCounter(target: number, duration = 1800) {
-  const [count, setCount] = useState(0);
-  const [started, setStarted] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = ref.current; if (!el) return;
-    const obs = new IntersectionObserver(
-      ([e]) => { if (e.isIntersecting) { setStarted(true); obs.disconnect(); } },
-      { threshold: 0.5 }
-    );
-    obs.observe(el); return () => obs.disconnect();
-  }, []);
-  useEffect(() => {
-    if (!started) return;
-    let start = 0;
-    const step = Math.ceil(target / (duration / 16));
-    const timer = setInterval(() => {
-      start += step;
-      if (start >= target) { setCount(target); clearInterval(timer); }
-      else setCount(start);
-    }, 16);
-    return () => clearInterval(timer);
-  }, [started, target, duration]);
-  return { ref, count };
-}
-
 /* ── Particle canvas ── */
 function Particles() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -95,58 +75,11 @@ function Particles() {
   return <canvas ref={canvasRef} className="absolute inset-0 h-full w-full pointer-events-none" aria-hidden="true" />;
 }
 
-/* ── Live activity feed ── */
-const FEED_ITEMS = [
-  { icon: '📚', msg: 'Nakato just booked a Calculus session', time: '2s ago' },
-  { icon: '💰', msg: 'Ssemwogerere earned UGX 18,000 from a session', time: '18s ago' },
-  { icon: '⭐', msg: 'Apio left a 5-star review', time: '45s ago' },
-  { icon: '🎓', msg: 'New tutor joined — Database Systems', time: '1m ago' },
-  { icon: '✅', msg: 'Session completed — Organic Chemistry', time: '2m ago' },
-  { icon: '📖', msg: 'Ochieng booked a Statistics session', time: '3m ago' },
-];
-
-function ActivityFeed() {
-  const [items, setItems] = useState([FEED_ITEMS[0]]);
-  const [visible, setVisible] = useState(true);
-  const idxRef = useRef(1);
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const next = FEED_ITEMS[idxRef.current % FEED_ITEMS.length];
-      idxRef.current++;
-      setVisible(false);
-      setTimeout(() => { setItems([next]); setVisible(true); }, 300);
-    }, 3500);
-    return () => clearInterval(timer);
-  }, []);
-  return (
-    <div
-      className="fixed bottom-6 left-6 z-40 hidden lg:block transition-all duration-300"
-      style={{ opacity: visible ? 1 : 0, transform: visible ? 'translateY(0)' : 'translateY(8px)' }}
-    >
-      {items.map((item, i) => (
-        <div
-          key={i}
-          className="flex items-center gap-3 rounded-2xl px-4 py-3 shadow-2xl"
-          style={{ background: 'rgba(3,4,7,0.92)', border: '1px solid rgba(21,88,201,0.45)', backdropFilter: 'blur(16px)', maxWidth: '300px' }}
-        >
-          <span className="text-xl">{item.icon}</span>
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-white leading-snug">{item.msg}</p>
-            <p className="text-xs mt-0.5" style={{ color: '#D4FF24' }}>{item.time}</p>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function Logo() {
   return (
-    <Link to="/" className="flex items-center gap-2.5" aria-label="TutorUG home">
-      <div className="grid h-11 w-11 place-items-center rounded-xl shadow-lg" style={{ background: '#D4FF24' }}>
-        <GraduationCap className="h-6 w-6" style={{ color: '#030407' }} aria-hidden="true" />
-      </div>
-      <span className="font-display text-xl font-extrabold tracking-tight text-white">TutorUG</span>
+    <Link to="/" className="flex items-center gap-3" aria-label="TutorUG home">
+      <LogoMark className="h-14 w-14" />
+      <span className="font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl">TutorUG</span>
     </Link>
   );
 }
@@ -330,28 +263,39 @@ function Marquee() {
 }
 
 /* ── Stats bar ── */
-function StatItem({ target, suffix, label }: { target: number; suffix: string; label: string }) {
-  const { ref, count } = useCounter(target);
+interface TutorStats {
+  tutorCount: number;
+  sessionCount: number;
+  reviewCount: number;
+  averageRating: number | null;
+}
+
+function StatItem({ value, label }: { value: string; label: string }) {
   return (
-    <div ref={ref} className="flex flex-col items-center gap-1">
-      <span className="text-4xl font-black sm:text-5xl" style={{ color: '#D4FF24' }}>{count.toLocaleString()}{suffix}</span>
+    <div className="flex flex-col items-center gap-1">
+      <span className="text-4xl font-black sm:text-5xl" style={{ color: '#D4FF24' }}>{value}</span>
       <span className="text-sm font-semibold text-white/60">{label}</span>
     </div>
   );
 }
-function StatsBar() {
+
+function StatsBar({ stats, loading, error }: { stats: TutorStats | null; loading: boolean; error: boolean }) {
   const { ref, visible } = useFadeIn();
+  const value = (n: number | null | undefined, formatter?: (value: number) => string) => {
+    if (loading || error || n === null || n === undefined) return '—';
+    return formatter ? formatter(n) : n.toLocaleString();
+  };
   return (
     <section ref={ref} className="py-14 transition-all duration-700" style={{ background: '#030407', borderBottom: '1px solid rgba(21,88,201,0.25)', opacity: visible ? 1 : 0, transform: visible ? 'translateY(0)' : 'translateY(24px)' }}>
       <div className="container-page">
         <div className="grid grid-cols-2 gap-8 md:grid-cols-4">
-          <StatItem target={480} suffix="+" label="Active students" />
-          <StatItem target={120} suffix="+" label="Peer tutors" />
-          <StatItem target={890} suffix="+" label="Sessions completed" />
-          <StatItem target={48} suffix="" label="Avg rating ★ 4.8" />
+          <StatItem value={value(stats?.tutorCount)} label="Peer tutors" />
+          <StatItem value={value(stats?.sessionCount)} label="Sessions completed" />
+          <StatItem value={value(stats?.reviewCount)} label="Reviews" />
+          <StatItem value={value(stats?.averageRating, (n) => n.toFixed(1))} label="Average rating" />
         </div>
         <p className="mt-8 text-center text-xs text-white/35">
-          Illustrative figures while the community grows. Live numbers appear once you sign in.
+          {error ? 'Tutor figures are unavailable right now.' : 'Live figures from the tutor directory.'}
         </p>
       </div>
     </section>
@@ -569,13 +513,17 @@ function EditorialBreak() {
 }
 
 /* ── Featured tutors ── */
-const FEATURED_TUTORS = [
-  { name: 'Victor Tumwine', uni: 'Makerere · BSc Yr 4', subject: 'Calculus & Linear Algebra', rating: 4.9, sessions: 47, price: 20000, unitPrice: 90000, photo: asset('/img/tutor-1.jpg') },
-  { name: 'Grace Namukasa', uni: 'Kyambogo · BIT Yr 3', subject: 'Database Systems', rating: 4.8, sessions: 31, price: 12000, unitPrice: 60000, photo: asset('/img/tutor-2.jpg') },
-  { name: 'David Okello', uni: 'UCU · BSc Yr 4', subject: 'Organic Chemistry', rating: 5.0, sessions: 22, price: 15000, unitPrice: 75000, photo: asset('/img/tutor-3.jpg') },
-];
-
-function FeaturedTutors() {
+function FeaturedTutors({
+  tutors,
+  loading,
+  error,
+  onRetry,
+}: {
+  tutors: TutorSummary[];
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
+}) {
   const { ref, visible } = useFadeIn();
   return (
     <section className="py-20 sm:py-24" style={{ background: '#030407' }}>
@@ -592,31 +540,59 @@ function FeaturedTutors() {
           </Link>
         </div>
         <div ref={ref} className="grid gap-6 md:grid-cols-3 transition-all duration-700" style={{ opacity: visible ? 1 : 0, transform: visible ? 'translateY(0)' : 'translateY(32px)' }}>
-          {FEATURED_TUTORS.map((t, i) => (
-            <div key={i} className="group rounded-3xl overflow-hidden transition-all duration-300 hover:-translate-y-2"
+          {loading && Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="h-96 animate-pulse rounded-3xl" style={{ background: 'rgba(21,88,201,0.08)', border: '1px solid rgba(21,88,201,0.3)' }} />
+          ))}
+
+          {!loading && error && (
+            <div className="rounded-3xl p-8 text-center md:col-span-3" style={{ background: 'rgba(21,88,201,0.08)', border: '1px solid rgba(21,88,201,0.3)' }}>
+              <p className="font-bold text-white">We could not load tutor profiles.</p>
+              <p className="mt-1 text-sm text-white/55">{error}</p>
+              <button type="button" onClick={onRetry} className="mt-5 rounded-xl px-5 py-2.5 text-sm font-bold" style={{ background: '#D4FF24', color: '#030407' }}>
+                Try again
+              </button>
+            </div>
+          )}
+
+          {!loading && !error && tutors.length === 0 && (
+            <div className="rounded-3xl p-8 text-center md:col-span-3" style={{ background: 'rgba(21,88,201,0.08)', border: '1px solid rgba(21,88,201,0.3)' }}>
+              <p className="font-bold text-white">No tutor profiles are listed yet.</p>
+              <p className="mt-1 text-sm text-white/55">Check back soon or browse the tutor directory.</p>
+            </div>
+          )}
+
+          {!loading && !error && tutors.map((tutor, i) => (
+            <div key={tutor.id} className="group rounded-3xl overflow-hidden transition-all duration-300 hover:-translate-y-2"
               style={{ background: 'rgba(21,88,201,0.08)', border: '1px solid rgba(21,88,201,0.3)', transitionDelay: `${i * 80}ms` }}
               onMouseEnter={e => (e.currentTarget.style.boxShadow = '0 0 40px rgba(21,88,201,0.35)')}
               onMouseLeave={e => (e.currentTarget.style.boxShadow = 'none')}
             >
-              <div className="relative h-52 overflow-hidden">
-                <img src={t.photo} alt={t.name} className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-105" />
-                <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, rgba(3,4,7,0.7) 0%, transparent 60%)' }} />
-                <div className="absolute top-3 right-3 flex items-center gap-1 rounded-full px-3 py-1" style={{ background: 'rgba(3,4,7,0.75)', backdropFilter: 'blur(8px)', border: '1px solid rgba(212,255,36,0.3)' }}>
-                  <Star className="h-3.5 w-3.5 fill-current" style={{ color: '#D4FF24' }} />
-                  <span className="text-xs font-bold" style={{ color: '#D4FF24' }}>{t.rating}</span>
-                </div>
+              <div className="relative flex h-52 items-center justify-center overflow-hidden bg-gradient-to-br from-cobalt-500/30 via-cobalt-700/20 to-night-950">
+                <Avatar name={tutor.fullName} src={tutor.avatarUrl} size="xl" className="rounded-3xl ring-2 ring-volt-400/40" />
+                <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, rgba(3,4,7,0.55) 0%, transparent 60%)' }} />
+                {tutor.rating != null && (
+                  <div className="absolute top-3 right-3 flex items-center gap-1 rounded-full px-3 py-1" style={{ background: 'rgba(3,4,7,0.75)', backdropFilter: 'blur(8px)', border: '1px solid rgba(212,255,36,0.3)' }}>
+                    <Star className="h-3.5 w-3.5 fill-current" style={{ color: '#D4FF24' }} />
+                    <span className="text-xs font-bold" style={{ color: '#D4FF24' }}>{tutor.rating.toFixed(1)}</span>
+                  </div>
+                )}
               </div>
               <div className="p-6">
-                <p className="text-lg font-extrabold text-white">{t.name}</p>
-                <p className="text-xs text-white/50 mt-0.5">{t.uni}</p>
-                <div className="mt-3 inline-flex items-center rounded-full px-3 py-1 text-xs font-bold" style={{ background: 'rgba(21,88,201,0.25)', color: '#D4FF24' }}>{t.subject}</div>
-                <div className="mt-4 flex items-center justify-between">
-                  <div>
-                    <p className="text-lg font-black text-white">UGX {t.price.toLocaleString()}</p>
-                    <p className="text-xs text-white/40">per session · {t.sessions} done</p>
-                    <p className="mt-1 text-xs" style={{ color: '#D4FF24' }}>or UGX {t.unitPrice.toLocaleString()} / course unit</p>
+                <Link to={`/tutors/${tutor.id}`} className="text-lg font-extrabold text-white transition hover:text-volt-400">{tutor.fullName}</Link>
+                <p className="text-xs text-white/50 mt-0.5">{tutor.location ?? 'Location not specified'}</p>
+                {tutor.subjects.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {tutor.subjects.slice(0, 2).map((subject) => (
+                      <span key={subject} className="inline-flex items-center rounded-full px-3 py-1 text-xs font-bold" style={{ background: 'rgba(21,88,201,0.25)', color: '#D4FF24' }}>{subject}</span>
+                    ))}
                   </div>
-                  <Link to="/tutors" className="rounded-xl px-4 py-2 text-sm font-bold transition hover:opacity-90" style={{ background: '#D4FF24', color: '#030407' }}>Book</Link>
+                )}
+                <div className="mt-4 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-lg font-black text-white">{formatRate(tutor.hourlyRate)}</p>
+                    <p className="text-xs text-white/40">{tutor.sessionCount} session{tutor.sessionCount === 1 ? '' : 's'} · {tutor.reviewCount} review{tutor.reviewCount === 1 ? '' : 's'}</p>
+                  </div>
+                  <Link to={`/tutors/${tutor.id}`} className="rounded-xl px-4 py-2 text-sm font-bold transition hover:opacity-90" style={{ background: '#D4FF24', color: '#030407' }}>View</Link>
                 </div>
               </div>
             </div>
@@ -635,7 +611,7 @@ function FeaturedTutors() {
 /* ── Testimonials ── */
 const TESTIMONIALS = [
   { name: 'Nakato Aisha', uni: 'Makerere University · BBA Yr 2', subject: 'Calculus', rating: 5, photo: asset('/img/student-aisha.jpg'), text: "I was failing Calculus and couldn't afford a private tutor. On TutorUG I found a Makerere Yr 4 student who sat the same MAT 1101 exam. Three sessions at UGX 10,000 each and I passed. Best money I ever spent." },
-  { name: 'Ssemwogerere Brian', uni: 'Kyambogo University · BIT Yr 3', subject: 'Database Systems', rating: 5, photo: asset('/img/student-brian.jpg'), text: "I tutor Database Systems on Saturday mornings between 9 and 11. I've earned over UGX 250,000 this semester — enough to cover my retake fees and buy data. The MoMo payment lands the same day the session ends." },
+  { name: 'Ssemwogerere Brian', uni: 'Kyambogo University · BIT Yr 3', subject: 'Database Systems', rating: 5, photo: asset('/img/student-brian.jpg'), text: "I was about to fail Database Systems until I found a tutor who had taken the same unit the year before. We worked through past papers together, and the fee stayed in escrow until the session was done." },
   { name: 'Akello Patience', uni: 'UCU · BSc Nursing Yr 2', subject: 'Organic Chemistry', rating: 5, photo: asset('/img/student-patience.jpg'), text: "CHE 1201 was going to make me repeat the year. My TutorUG tutor had done the same course at UCU the year before — she knew exactly which questions Ssekandi sets. Two sessions and I was sorted." },
 ];
 
@@ -1003,20 +979,40 @@ function Footer() {
 
 /* ── Page ── */
 export function LandingPage() {
+  const tutorState = useAsyncData(() => services.tutors.list({ size: 200 }), []);
+  const tutors = useMemo(() => tutorState.data?.content ?? [], [tutorState.data]);
+
+  const stats = useMemo<TutorStats | null>(() => {
+    if (!tutorState.data) return null;
+    const rated = tutors.filter((tutor) => tutor.rating != null);
+    return {
+      tutorCount: tutorState.data.totalElements,
+      sessionCount: tutors.reduce((sum, tutor) => sum + tutor.sessionCount, 0),
+      reviewCount: tutors.reduce((sum, tutor) => sum + tutor.reviewCount, 0),
+      averageRating: rated.length
+        ? rated.reduce((sum, tutor) => sum + (tutor.rating ?? 0), 0) / rated.length
+        : null,
+    };
+  }, [tutorState.data, tutors]);
+
   return (
     <div className="min-h-screen" style={{ background: '#030407' }}>
-      <ActivityFeed />
       <Navbar />
       <main>
         <Hero />
         <Marquee />
-        <StatsBar />
+        <StatsBar stats={stats} loading={tutorState.loading} error={!!tutorState.error} />
         <UniversitiesStrip />
         <HowItWorks />
         <Pricing />
         <BeforeAfter />
         <EditorialBreak />
-        <FeaturedTutors />
+        <FeaturedTutors
+          tutors={tutors.slice(0, 3)}
+          loading={tutorState.loading}
+          error={tutorState.error?.message ?? null}
+          onRetry={tutorState.reload}
+        />
         <Testimonials />
         <BecomeTutor />
         <Faq />

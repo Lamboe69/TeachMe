@@ -43,12 +43,9 @@ export async function register(payload: RegisterRequest): Promise<LoginResponse>
   db.users.push(user);
   saveDb();
 
-  // The demo backend signs the new account in immediately.
-  db.currentUserId = user.id;
-  saveDb();
-
+  // Account created — do NOT sign in automatically; user must log in.
   return {
-    token: `demo-token-${user.id}`,
+    token: null,
     userId: user.id,
     role: user.role,
     raw: { user: toSafeUser(user) },

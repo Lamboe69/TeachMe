@@ -6,6 +6,8 @@ public record WalletResponse(
         String userId,
         long availableBalance,
         long escrowBalance,
+        long debtBalance,
+        int acceptedCancellationCount,
         String currency,
         String updatedAt) {
 
@@ -14,6 +16,8 @@ public record WalletResponse(
                 wallet.getUser() == null ? wallet.getId() : wallet.getUser().getId(),
                 wallet.getAvailableBalance(),
                 wallet.getEscrowBalance(),
+                wallet.getDebtBalance(),
+                wallet.getAcceptedCancellationCount(),
                 wallet.getCurrency(),
                 wallet.getUpdatedAt() == null ? null : wallet.getUpdatedAt().toString());
     }

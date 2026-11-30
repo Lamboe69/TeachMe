@@ -31,6 +31,8 @@ function mapWallet(data: unknown): Wallet {
       record['availableBalance'] ?? record['available_balance'] ?? record['balance'],
     ),
     escrowBalance: asNumber(record['escrowBalance'] ?? record['escrow_balance'] ?? 0),
+    debtBalance: asNumber(record['debtBalance'] ?? record['debt_balance'] ?? 0),
+    acceptedCancellationCount: asNumber(record['acceptedCancellationCount'] ?? record['accepted_cancellation_count'] ?? 0),
     currency: 'UGX',
     updatedAt: (record['updatedAt'] ?? record['updated_at'] ?? null) as string | null,
   };
