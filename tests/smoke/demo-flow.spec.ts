@@ -8,10 +8,14 @@ test.describe('Tutor UG — demo mode smoke tests', () => {
     // keep each scenario independent (otherwise re-registering an email 409s).
     await page.addInitScript(() => {
       try {
+        if (sessionStorage.getItem('tutorug.test.initialised')) return;
+        const keys: string[] = [];
         for (let i = 0; i < sessionStorage.length; i++) {
           const key = sessionStorage.key(i);
-          if (key && key.startsWith('tutorug.demo.db')) sessionStorage.removeItem(key);
+          if (key && key.startsWith('tutorug.demo.db')) keys.push(key);
         }
+        keys.forEach((key) => sessionStorage.removeItem(key));
+        sessionStorage.setItem('tutorug.test.initialised', '1');
       } catch {
         /* ignore */
       }
@@ -20,15 +24,15 @@ test.describe('Tutor UG — demo mode smoke tests', () => {
   });
 
   test('landing page renders with Register and Log in actions', async ({ page }) => {
-    await expect(page.getByRole('link', { name: 'Create a free account' }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Get started' }).first()).toBeVisible();
     await expect(page.getByRole('link', { name: 'Log in' }).first()).toBeVisible();
   });
 
   test('register page shows validation errors for empty fields', async ({ page }) => {
-    await page.getByRole('link', { name: 'Create a free account' }).first().click();
+    await page.getByRole('link', { name: 'Get started' }).first().click();
     await expect(page).toHaveURL(/\/register/);
-    await page.getByRole('button', { name: 'Create my account' }).click();
-    await expect(page.getByText(/Enter your full name/i).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Create account', exact: true }).click();
+    await expect(page.getByText('Enter your full name.').first()).toBeVisible();
   });
 
   test('login page shows/hide password', async ({ page }) => {
@@ -48,20 +52,28 @@ test.describe('Tutor UG — demo mode smoke tests', () => {
 
   test('student can register, login, discover a tutor and book a session', async ({ page }) => {
     // Register
-    await page.getByRole('link', { name: 'Create a free account' }).first().click();
-    await page.getByLabel(/full name/i).fill('Mary Acayo');
-    await page.getByLabel(/email address/i).fill('mary.acayo@example.com');
-    await page.getByRole('textbox', { name: 'Password', exact: true }).fill('StrongPass123!');
-    await page.getByRole('textbox', { name: 'Confirm password' }).fill('StrongPass123!');
-    await page.getByRole('radio', { name: /student/i }).check();
+    await page.getByRole('link', { name: 'Get started' }).first().click();
+    await page.getByPlaceholder('Enter your full name').fill('Mary Acayo');
+    await page.getByPlaceholder('you@university.ac.ug').fill('mary.acayo@example.com');
+    await page.getByPlaceholder('Create a password').fill('StrongPass123!');
+    await page.getByPlaceholder('Confirm your password').fill('StrongPass123!');
+    await page.getByRole('button', { name: 'Find a tutor', exact: true }).click();
     await page.locator('input[type="checkbox"]').check();
-    await page.getByRole('button', { name: 'Create my account' }).click();
+    await page.getByRole('button', { name: 'Create account', exact: true }).click();
     // Demo mode signs the new account in immediately and lands on the dashboard.
     await expect(page).toHaveURL(/\/student\/dashboard/);
     await expect(page.getByText(/Welcome back, Mary/i)).toBeVisible();
 
+    // Fund the wallet so the session fee can be held in escrow.
+    await page.goto(`${BASE}/wallet`);
+    await page.getByRole('button', { name: 'Top up' }).click();
+    await page.getByLabel('Amount (UGX)').fill('20000');
+    await page.getByLabel('Mobile money number').fill('+256 772 445 019');
+    await page.getByRole('button', { name: 'Add money' }).click();
+    await expect(page.getByText(/Wallet topped up/i).first()).toBeVisible();
+
     // Discover tutors
-    await page.getByRole('link', { name: 'Find a tutor' }).first().click();
+    await page.getByRole('link', { name: 'Find tutors' }).first().click();
     await expect(page).toHaveURL(/\/tutors/);
     await expect(page.getByRole('heading', { level: 3 }).first()).toBeVisible();
 
@@ -69,10 +81,10 @@ test.describe('Tutor UG — demo mode smoke tests', () => {
     const firstTutor = page.locator('[data-testid="tutor-card"]').first();
     await firstTutor.getByRole('link', { name: 'View profile' }).click();
     await expect(page).toHaveURL(/\/tutors\//);
-    await expect(page.getByRole('button', { name: 'Book a session' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Pay & book this tutor/i })).toBeVisible();
 
     // Book a session
-    await page.getByRole('button', { name: 'Book a session' }).click();
+    await page.getByRole('button', { name: /Pay & book this tutor/i }).click();
     await expect(page).toHaveURL(/\/sessions\/book\//);
 
     // Pick a future date and time. The subject is pre-selected by the booking
@@ -82,7 +94,7 @@ test.describe('Tutor UG — demo mode smoke tests', () => {
     const dateStr = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
     await page.getByLabel(/date/i).fill(dateStr);
     await page.getByLabel(/time/i).selectOption('15:00');
-    await page.getByRole('button', { name: 'Request this session' }).click();
+    await page.getByRole('button', { name: /Pay & request session/i }).click();
 
     // Confirmation + redirect to sessions list
     await expect(page.getByText(/Request sent/i).first()).toBeVisible({ timeout: 8000 });
@@ -92,13 +104,13 @@ test.describe('Tutor UG — demo mode smoke tests', () => {
   test('tutor can accept a pending booking request', async ({ page }) => {
     // Login as a tutor (demo account)
     await page.goto(`${BASE}/login`);
-    await page.getByLabel(/email address/i).fill('sarah.demo@tutorug.ug');
-    await page.getByRole('textbox', { name: 'Password' }).fill('Demo1234');
-    await page.getByRole('button', { name: 'Log in' }).click();
+    await page.getByPlaceholder('you@university.ac.ug').fill('sarah.demo@tutorug.ug');
+    await page.getByPlaceholder('Enter your password').fill('Demo1234');
+    await page.getByRole('button', { name: 'Log in', exact: true }).click();
     await expect(page).toHaveURL(/\/tutor\/dashboard/);
 
     // Open tutor sessions
-    await page.getByRole('link', { name: 'Sessions' }).first().click();
+    await page.goto(`${BASE}/tutor/sessions`);
     await expect(page).toHaveURL(/\/tutor\/sessions/);
 
     // Switch to the Requests tab and accept the first pending request if present
@@ -112,9 +124,9 @@ test.describe('Tutor UG — demo mode smoke tests', () => {
 
   test('session detail and feedback flow', async ({ page }) => {
     await page.goto(`${BASE}/login`);
-    await page.getByLabel(/email address/i).fill('mary.demo@tutorug.ug');
-    await page.getByRole('textbox', { name: 'Password' }).fill('Demo1234');
-    await page.getByRole('button', { name: 'Log in' }).click();
+    await page.getByPlaceholder('you@university.ac.ug').fill('mary.demo@tutorug.ug');
+    await page.getByPlaceholder('Enter your password').fill('Demo1234');
+    await page.getByRole('button', { name: 'Log in', exact: true }).click();
     await page.goto(`${BASE}/sessions`);
 
     // Open first session detail

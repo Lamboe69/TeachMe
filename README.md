@@ -52,7 +52,7 @@ All variables live in `.env` (see `.env.example`).
 | `VITE_API_BASE_URL`             | `http://localhost:8080` | Base URL of the Spring Boot API, no trailing slash                      |
 | `VITE_API_TIMEOUT`              | `20000`                 | Request timeout in milliseconds                                         |
 | `VITE_AUTH_MODE`                | `cookie`                | `cookie` (HttpOnly cookie) or `bearer` (token in the login response)    |
-| `VITE_DEMO_MODE`                | `false`                 | Run against the in-browser mock services instead of the real API         |
+| `VITE_DEMO_MODE`                | `true`                  | Run against the in-browser mock services instead of the real API         |
 | `VITE_PASSWORD_RESET_ENABLED`   | `false`                 | Enable the reset-request flow **once the backend implements it**        |
 
 > `VITE_PASSWORD_RESET_ENABLED` stays `false` on purpose: the reset endpoint is not part

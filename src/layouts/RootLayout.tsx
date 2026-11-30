@@ -1,6 +1,7 @@
 import { Outlet, ScrollRestoration, useLocation } from 'react-router-dom';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
+import { DemoBanner } from '@/components/ui/DemoBanner';
 import { HashScroll } from '@/hooks/HashScroll';
 
 /**
@@ -46,6 +47,7 @@ export function RootLayout() {
       >
         Skip to main content
       </a>
+      <DemoBanner />
       {showChrome && <Header />}
       <main id="main-content" className="flex-1">
         <HashScroll />

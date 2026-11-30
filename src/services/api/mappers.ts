@@ -1,5 +1,6 @@
 import type { JsonRecord } from '@/types/api';
 import type {
+  AvailabilitySlot,
   Page,
   Review,
   Session,
@@ -80,6 +81,31 @@ function asStringArray(value: unknown): string[] {
   return Array.from(new Set(out));
 }
 
+function mapAvailabilitySlot(dto: unknown): AvailabilitySlot | null {
+  const d = asRecord(dto);
+  const rawDay = asString(pick(d, 'day', 'weekday', 'dayOfWeek'));
+  if (!rawDay) return null;
+
+  const slots = asStringArray(pick(d, 'slots', 'times'));
+  const start = asString(pick(d, 'start', 'startTime', 'from')) ?? slots[0] ?? '';
+  const end = asString(pick(d, 'end', 'endTime', 'to')) ?? slots[slots.length - 1] ?? '';
+  if (!start && slots.length === 0) return null;
+
+  return {
+    day: rawDay.charAt(0).toUpperCase() + rawDay.slice(1).toLowerCase(),
+    enabled: asBoolean(pick(d, 'enabled', 'active', 'isEnabled')) ?? true,
+    start,
+    end,
+    ...(slots.length > 0 ? { slots } : {}),
+  };
+}
+
+export function mapAvailability(dto: unknown): AvailabilitySlot[] {
+  return asArray(dto)
+    .map(mapAvailabilitySlot)
+    .filter((slot): slot is AvailabilitySlot => slot !== null);
+}
+
 const ROLE_ALIASES: Record<string, UserRole> = {
   STUDENT: 'STUDENT',
   TUTOR: 'TUTOR',
@@ -128,6 +154,7 @@ export function mapTutorSummary(dto: unknown): TutorSummary {
     yearsExperience: asNumber(pick(d, 'yearsExperience', 'years_experience', 'experienceYears')),
     location: asString(pick(d, 'location', 'district', 'city', 'address', 'basedIn')),
     avatarUrl: asString(pick(d, 'avatarUrl', 'avatar_url', 'photoUrl', 'profileImage', 'imageUrl')),
+    availability: mapAvailability(pick(d, 'availability', 'availabilities', 'schedule')),
   };
 }
 

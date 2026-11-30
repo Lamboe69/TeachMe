@@ -12,6 +12,8 @@ import { defineConfig } from '@playwright/test';
  *   npm run test:e2e                 # in another
  */
 
+const baseURL = process.env.BASE_URL ?? 'http://localhost:5173';
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: false,
@@ -19,15 +21,17 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   workers: 1,
   use: {
-    baseURL: process.env.BASE_URL ?? 'http://localhost:5173',
+    baseURL,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'on-first-retry',
   },
-  webServer: {
-    command: 'VITE_DEMO_MODE=true npm run dev',
-    url: 'http://localhost:5173',
-    reuseExistingService: !process.env.CI,
-    timeout: 60000,
-  },
+  webServer: process.env.BASE_URL
+    ? undefined
+    : {
+        command: 'VITE_DEMO_MODE=true npm run dev',
+        url: baseURL,
+        reuseExistingServer: !process.env.CI,
+        timeout: 60000,
+      },
 });
