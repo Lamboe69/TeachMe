@@ -175,6 +175,9 @@ export async function updateStatus(
     if (session.studentConfirmedAt && session.tutorConfirmedAt) {
       session.status = 'COMPLETED';
       releaseSessionEarnings(session);
+      // Keep the tutor's public session count in sync.
+      const tutor = db.tutors.find((t) => t.id === session.tutor.id);
+      if (tutor) tutor.sessionCount = (tutor.sessionCount ?? 0) + 1;
     }
     saveDb();
     return session;

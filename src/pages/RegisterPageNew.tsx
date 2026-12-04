@@ -176,7 +176,8 @@ export function RegisterPageNew() {
 
   useEffect(() => {
     if (status === 'authenticated' && user) {
-      navigate(user.role === 'TUTOR' ? '/tutor/dashboard' : '/student/dashboard', { replace: true });
+      const dest = user.role === 'ADMIN' ? '/admin' : user.role === 'TUTOR' ? '/tutor/dashboard' : '/student/dashboard';
+      navigate(dest, { replace: true });
     }
   }, [status, user, navigate]);
 

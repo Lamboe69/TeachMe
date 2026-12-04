@@ -172,7 +172,8 @@ export function LoginPageNew() {
     try {
       const account = await login({ email: values.email.trim(), password: values.password });
       toast.success(`Welcome back, ${firstName(account.fullName)}!`);
-      navigate(account.role === 'TUTOR' ? '/tutor/dashboard' : '/student/dashboard', { replace: true });
+      const dest = account.role === 'ADMIN' ? '/admin' : account.role === 'TUTOR' ? '/tutor/dashboard' : '/student/dashboard';
+      navigate(dest, { replace: true });
     } catch (error) {
       const appError = toAppError(error);
       setSubmitError(appError.message || "That email or password isn't right. Try again or reset your password.");
