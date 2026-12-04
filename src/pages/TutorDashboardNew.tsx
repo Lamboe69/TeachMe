@@ -8,6 +8,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { useAuth } from '@/context/AuthContext';
 import { useAsyncData } from '@/hooks/useAsyncData';
 import { services } from '@/services';
+import { PLATFORM_FEE_PERCENT } from '@/app/config';
 import { firstName, formatUGX } from '@/utils/format';
 import { isUpcoming } from '@/utils/sessionPermissions';
 import type { Session } from '@/types';
@@ -70,7 +71,10 @@ export function TutorDashboardNew() {
         const d = new Date(s.scheduledAt);
         return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
       })
-      .reduce((sum, s) => sum + (s.fee ?? 0), 0);
+      .reduce((sum, s) => {
+        const net = Math.round(((s.fee ?? 0) * (100 - PLATFORM_FEE_PERCENT)) / 100);
+        return sum + net;
+      }, 0);
   }, [sessions]);
 
   const recentActivity = useMemo(() => {
@@ -151,7 +155,7 @@ export function TutorDashboardNew() {
           { label: 'Pending requests', value: pending.length, icon: Users, accent: '#D4FF24', sub: pending.length > 0 ? '⚡ Needs response' : 'All clear' },
           { label: 'Upcoming sessions', value: upcoming.length, icon: Calendar, accent: '#1558C9', sub: upcoming.length > 0 ? `Next: ${timeUntil(upcoming[0]?.scheduledAt)}` : 'None scheduled' },
           { label: 'Sessions completed', value: completedCount, icon: BookOpen, accent: '#D4FF24', sub: completedCount > 0 ? '↑ Great work!' : 'Accept requests' },
-          { label: 'This month', value: formatUGX(thisMonthEarnings), icon: DollarSign, accent: '#1558C9', sub: 'Via MTN / Airtel MoMo' },
+          { label: 'This month', value: formatUGX(thisMonthEarnings), icon: DollarSign, accent: '#1558C9', sub: `After ${PLATFORM_FEE_PERCENT}% TutorUG fee` },
         ].map((stat) => (
           <div key={stat.label} className="rounded-2xl p-4 transition hover:scale-[1.02] hover:-translate-y-0.5 sm:p-5" style={{ background: `linear-gradient(135deg, ${stat.accent}12 0%, rgba(21,88,201,0.06) 100%)`, border: `1px solid ${stat.accent}30` }}>
             <div className="flex items-start justify-between gap-2">
