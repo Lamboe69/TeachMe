@@ -195,12 +195,20 @@ public class SessionService {
                     "You already have a pending request for that tutor at that time.");
         }
 
+        int duration = request.durationMinutes() != null && request.durationMinutes() > 0
+                ? request.durationMinutes() : 60;
+        LocalDateTime slotEnd = scheduled.plusMinutes(duration);
+        if (sessionRepository.tutorHasOverlap(tutor.getId(), scheduled, slotEnd)) {
+            throw ApiException.conflict(
+                    "That tutor already has an accepted session at that time. Please choose a different slot.");
+        }
+
         TutoringSession session = new TutoringSession();
         session.setStudent(student);
         session.setTutor(tutor);
         session.setSubject(request.subject().trim());
         session.setScheduledAt(scheduled);
-        session.setDurationMinutes(request.durationMinutes());
+        session.setDurationMinutes(duration);
         session.setStatus(SessionStatus.REQUESTED);
         session.setMessage(blankToNull(request.message()));
         session.setFee(profile.getHourlyRate());

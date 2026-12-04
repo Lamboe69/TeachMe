@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,6 +17,9 @@ import ug.tutorug.api.domain.AvailabilitySlot;
  * sides.
  */
 public final class Scheduling {
+
+    /** Default app zone — matches {@code app.time-zone} in application.yml. */
+    private static final ZoneId DEFAULT_ZONE = ZoneId.of("Africa/Kampala");
 
     private Scheduling() {
     }
@@ -79,23 +82,28 @@ public final class Scheduling {
     /**
      * Parses the wall-clock string the booking form sends
      * ({@code 2026-06-10T10:00:00}), tolerating a trailing offset or {@code Z}.
+     * When an offset or Z is present the timestamp is converted to the
+     * Africa/Kampala wall-clock time so availability checks stay consistent.
      * Returns {@code null} when the value cannot be understood.
      */
     public static LocalDateTime parseScheduledAt(String raw) {
         if (raw == null || raw.isBlank()) return null;
         String value = raw.trim();
         try {
+            // Plain local datetime — treat as Kampala wall-clock time directly.
             return LocalDateTime.parse(value);
         } catch (RuntimeException ignored) {
             // fall through
         }
         try {
-            return OffsetDateTime.parse(value).toLocalDateTime();
+            // Has an explicit offset — convert to Kampala wall-clock time.
+            return OffsetDateTime.parse(value).atZoneSameInstant(DEFAULT_ZONE).toLocalDateTime();
         } catch (RuntimeException ignored) {
             // fall through
         }
         try {
-            return Instant.parse(value).atZone(ZoneOffset.UTC).toLocalDateTime();
+            // ISO instant (Z suffix) — convert to Kampala wall-clock time.
+            return Instant.parse(value).atZone(DEFAULT_ZONE).toLocalDateTime();
         } catch (RuntimeException ignored) {
             return null;
         }
