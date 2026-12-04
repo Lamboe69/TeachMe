@@ -162,10 +162,14 @@ export function LoginPageNew() {
     defaultValues: { email: '', password: '' },
   });
 
-  if (status === 'authenticated' && user) {
-    navigate(user.role === 'TUTOR' ? '/tutor/dashboard' : '/student/dashboard', { replace: true });
-    return null;
-  }
+  useEffect(() => {
+    if (status === 'authenticated' && user) {
+      const dest = user.role === 'ADMIN' ? '/admin' : user.role === 'TUTOR' ? '/tutor/dashboard' : '/student/dashboard';
+      navigate(dest, { replace: true });
+    }
+  }, [status, user, navigate]);
+
+  if (status === 'authenticated' && user) return null;
 
   const onSubmit = handleSubmit(async (values) => {
     setSubmitError(null);

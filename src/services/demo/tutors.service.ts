@@ -19,7 +19,7 @@ function matches(tutor: TutorSummary, query: TutorQuery): boolean {
 
   if (query.subject?.trim()) {
     const wanted = query.subject.trim().toLowerCase();
-    const hasSubject = tutor.subjects.some((subject) => subject.toLowerCase() === wanted);
+    const hasSubject = tutor.subjects.some((subject) => subject.toLowerCase().includes(wanted));
     if (!hasSubject) return false;
   }
 

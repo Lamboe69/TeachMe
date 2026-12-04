@@ -40,7 +40,10 @@ export async function listMessages(sessionId: string): Promise<SessionMessage[]>
 
 export async function sendMessage(sessionId: string, body: string): Promise<SessionMessage> {
   await delay(300);
-  const { db, userId } = findSessionForParticipant(sessionId);
+  const { db, session, userId } = findSessionForParticipant(sessionId);
+  if (session.status === 'CANCELLED' || session.status === 'REJECTED' || session.status === 'COMPLETED') {
+    throwAppError(409, 'Chat is locked for sessions that are no longer active.');
+  }
   const text = body.trim();
   if (!text) {
     throwAppError(400, 'Write a message before sending.', { body: 'Write a message.' });
