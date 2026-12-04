@@ -1,0 +1,1 @@
+import{nt as e,tt as t}from"./index-749oBCLG.js";var n=e(t(),1);function r(e){let[t,r]=(0,n.useState)(()=>{try{return window.localStorage.getItem(e)===`1`}catch{return!1}});return{dismissed:t,dismiss:(0,n.useCallback)(()=>{try{window.localStorage.setItem(e,`1`)}catch{}r(!0)},[e])}}export{r as t};

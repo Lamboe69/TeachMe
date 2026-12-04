@@ -1,0 +1,1 @@
+import{P as e}from"./index-749oBCLG.js";import{t}from"./Badge-DHVe5RNX.js";import{t as n}from"./sessionPermissions-BBOlhlLk.js";var r=e();function i({status:e,className:i}){let a=n[e]??n.UNKNOWN,o=a.tone;return(0,r.jsx)(t,{tone:o,className:i,children:a.label})}export{i as t};
