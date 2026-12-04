@@ -215,7 +215,7 @@ export function holdSessionFunds(session: Session): void {
   saveDb();
 }
 
-/** Releases held funds to the tutor (minus the platform fee). */
+/** Releases held funds to the tutor (minus the platform fee and any outstanding penalty debt). */
 export function releaseSessionEarnings(session: Session): void {
   const db = getDb();
   const escrow = db.escrows[session.id];
@@ -226,23 +226,44 @@ export function releaseSessionEarnings(session: Session): void {
 
   const studentWallet = ensureWallet(escrow.studentId);
   studentWallet.escrowBalance = Math.max(0, studentWallet.escrowBalance - escrow.amount);
+  studentWallet.updatedAt = new Date().toISOString();
 
   const tutorWallet = ensureWallet(escrow.tutorId);
   tutorWallet.escrowBalance = Math.max(0, tutorWallet.escrowBalance - tutorNet);
-  tutorWallet.availableBalance += tutorNet;
+
+  // Collect any outstanding penalty debt from this earning before crediting the tutor.
+  const outstandingDebt = tutorWallet.debtBalance ?? 0;
+  const debtCollected = Math.min(outstandingDebt, tutorNet);
+  const netAfterDebt = tutorNet - debtCollected;
+
+  tutorWallet.debtBalance = Math.max(0, outstandingDebt - debtCollected);
+  tutorWallet.availableBalance += netAfterDebt;
   tutorWallet.updatedAt = new Date().toISOString();
 
   escrow.status = 'RELEASED';
-  studentWallet.updatedAt = new Date().toISOString();
 
+  // Always record the gross earning first so the tutor can see what they earned.
   record(
     escrow.tutorId,
     'SESSION_EARNING',
     tutorNet,
-    tutorWallet.availableBalance,
+    tutorWallet.availableBalance + debtCollected, // balance before debt deduction
     `${session.subject} session earnings after ${PLATFORM_FEE_PERCENT}% TutorUG fee`,
     session.id,
   );
+
+  // Then record the debt deduction as a separate line so it is transparent.
+  if (debtCollected > 0) {
+    record(
+      escrow.tutorId,
+      'PENALTY_DEBT',
+      -debtCollected,
+      tutorWallet.availableBalance,
+      `Penalty debt collected from ${session.subject} session earning`,
+      session.id,
+    );
+  }
+
   saveDb();
 }
 
