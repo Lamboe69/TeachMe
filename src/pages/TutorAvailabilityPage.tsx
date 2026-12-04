@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CheckCircle2, Clock, Info } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAuth } from '@/context/AuthContext';
@@ -36,13 +36,14 @@ export function TutorAvailabilityPage() {
   }, [user?.id]);
 
   const [availability, setAvailability] = useState<WeeklySelection>(emptySelection);
-  const [hydrated, setHydrated] = useState(false);
+  const hydrated = useRef(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (tutorState.loading || hydrated) return;
+    if (tutorState.loading || hydrated.current) return;
+    hydrated.current = true;
     const stored = tutorState.data?.availability ?? [];
     const next = emptySelection();
     for (const day of WEEK_DAYS) {
@@ -53,8 +54,7 @@ export function TutorAvailabilityPage() {
       next[day] = [...new Set(slots)].sort();
     }
     setAvailability(next);
-    setHydrated(true);
-  }, [tutorState.loading, tutorState.data, hydrated]);
+  }, [tutorState.loading, tutorState.data]);
 
   const selectedCount = useMemo(
     () => Object.values(availability).reduce((total, slots) => total + slots.length, 0),

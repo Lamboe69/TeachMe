@@ -84,13 +84,22 @@ function Sparkline({ values, color = '#D4FF24' }: { values: number[]; color?: st
 function DonutChart({ slices }: { slices: { label: string; value: number; color: string }[] }) {
   const total = slices.reduce((s, d) => s + d.value, 0) || 1;
   const R = 40; const cx = 50; const cy = 50; const stroke = 14;
-  let offset = 0;
   const circ = 2 * Math.PI * R;
+
+  // Pre-compute cumulative offsets so we never mutate a variable during render.
+  const offsets = slices.reduce<number[]>((acc, s) => {
+    const prev = acc.length > 0 ? acc[acc.length - 1] : 0;
+    const dash = (s.value / total) * circ;
+    acc.push(prev + dash);
+    return acc;
+  }, []);
+
   return (
     <svg viewBox="0 0 100 100" className="w-24 h-24" aria-hidden="true">
       {slices.map((s, i) => {
         const dash = (s.value / total) * circ;
-        const el = (
+        const offset = i === 0 ? 0 : offsets[i - 1];
+        return (
           <circle
             key={i}
             cx={cx} cy={cy} r={R}
@@ -103,8 +112,6 @@ function DonutChart({ slices }: { slices: { label: string; value: number; color:
             opacity={0.9}
           />
         );
-        offset += dash;
-        return el;
       })}
     </svg>
   );

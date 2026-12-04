@@ -64,12 +64,15 @@ export function TutorDashboardNew() {
   const isNextSoon = nextSession && (isToday(nextSession.scheduledAt) || isTomorrow(nextSession.scheduledAt));
 
   const thisMonthEarnings = useMemo(() => {
-    const now = new Date();
+    const now = Date.now();
+    const d = new Date(now);
+    const year = d.getFullYear();
+    const month = d.getMonth();
     return sessions
       .filter((s) => {
         if (s.status !== 'COMPLETED') return false;
-        const d = new Date(s.scheduledAt);
-        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+        const sd = new Date(s.scheduledAt);
+        return sd.getFullYear() === year && sd.getMonth() === month;
       })
       .reduce((sum, s) => {
         const net = Math.round(((s.fee ?? 0) * (100 - PLATFORM_FEE_PERCENT)) / 100);

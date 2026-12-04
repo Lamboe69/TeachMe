@@ -56,19 +56,28 @@ export function CancelDialog({
   const isAccepted = session.status === 'ACCEPTED';
   const mutualPending = !!session.mutualCancelRequestedBy;
 
+  // Fetch penalty preview when the dialog opens for an accepted session.
+  // Reset form fields when the dialog closes.
   useEffect(() => {
-    if (!open || !isAccepted) return;
+    if (!open) {
+      // Defer reset to after the closing animation so fields don't flash.
+      const id = window.setTimeout(() => {
+        setReason('');
+        setNotes('');
+        setView('penalty');
+        setPreview(null);
+      }, 200);
+      return () => window.clearTimeout(id);
+    }
+    if (!isAccepted) return;
+    let cancelled = false;
     setPreviewLoading(true);
     services.sessions.getCancelPreview(session.id)
-      .then(setPreview)
-      .catch(() => setPreview(null))
-      .finally(() => setPreviewLoading(false));
+      .then((data) => { if (!cancelled) setPreview(data); })
+      .catch(() => { if (!cancelled) setPreview(null); })
+      .finally(() => { if (!cancelled) setPreviewLoading(false); });
+    return () => { cancelled = true; };
   }, [open, session.id, isAccepted]);
-
-  // Reset on close
-  useEffect(() => {
-    if (!open) { setReason(''); setNotes(''); setView('penalty'); }
-  }, [open]);
 
   const canConfirm = reason !== '';
 

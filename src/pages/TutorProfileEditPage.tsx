@@ -52,12 +52,14 @@ export function TutorProfileEditPage() {
   });
   const [availability, setAvailability] = useState<AvailabilitySlot[]>(defaultAvailability);
   const originalAvailability = useRef<Record<string, AvailabilitySlot>>({});
+  const formHydrated = useRef(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user || tutorState.loading) return;
+    if (!user || tutorState.loading || formHydrated.current) return;
+    formHydrated.current = true;
     const tutor = tutorState.data;
     setForm({
       fullName: user.fullName ?? '',
