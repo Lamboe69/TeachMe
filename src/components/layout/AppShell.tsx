@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   Calendar, Clock, HelpCircle, Home,
-  LogOut, Menu, Search, User, Wallet, X,
+  LogOut, Menu, Search, ShieldCheck, User, Wallet, X,
 } from 'lucide-react';
 import { LogoMark } from '@/components/layout/Logo';
 import { NotificationsMenu } from '@/components/layout/NotificationsMenu';
@@ -42,7 +42,9 @@ function SidebarContent({ user, isTutor, navItems, onLogout, onClose }: { user: 
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-bold text-white">{user?.fullName}</p>
-            <p className="text-xs font-semibold" style={{ color: '#D4FF24' }}>{isTutor ? '⚡ Tutor' : '📚 Student'}</p>
+            <p className="text-xs font-semibold" style={{ color: '#D4FF24' }}>
+              {user?.role === 'ADMIN' ? '🛡️ Admin' : isTutor ? '⚡ Tutor' : '📚 Student'}
+            </p>
           </div>
         </div>
       </div>
@@ -99,14 +101,21 @@ export function AppShell({ children, title }: AppShellProps) {
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const isTutor = user?.role === 'TUTOR';
+  const isAdmin = user?.role === 'ADMIN';
 
-  // Live badge counts
-  const sessionsState = useAsyncData(() => services.sessions.listMine(), []);
+  // Live badge counts (not needed for admin)
+  const sessionsState = useAsyncData(() => (isAdmin ? Promise.resolve([]) : services.sessions.listMine()), [isAdmin]);
   const sessions = sessionsState.data ?? [];
   const pendingCount = isTutor ? sessions.filter((s) => s.status === 'REQUESTED').length : 0;
-  const upcomingCount = !isTutor ? sessions.filter((s) => s.status === 'ACCEPTED').length : 0;
+  const upcomingCount = !isTutor && !isAdmin ? sessions.filter((s) => s.status === 'ACCEPTED').length : 0;
 
-  const navItems: NavItem[] = isTutor
+  const adminNavItems: NavItem[] = [
+    { to: '/admin', label: 'Admin panel', icon: ShieldCheck },
+  ];
+
+  const navItems: NavItem[] = isAdmin
+    ? adminNavItems
+    : isTutor
     ? [
         { to: '/tutor/dashboard', label: 'Dashboard', icon: Home },
         { to: '/tutors', label: 'Find tutors', icon: Search },

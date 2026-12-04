@@ -96,7 +96,12 @@ export function PublicOnly({ children }: { children: ReactNode }) {
   }
 
   if (status === 'authenticated' && user) {
-    return <Navigate to={user.role === 'TUTOR' ? '/tutor/dashboard' : '/student/dashboard'} replace />;
+    const dest = user.role === 'ADMIN'
+      ? '/admin'
+      : user.role === 'TUTOR'
+        ? '/tutor/dashboard'
+        : '/student/dashboard';
+    return <Navigate to={dest} replace />;
   }
 
   return <>{children}</>;
