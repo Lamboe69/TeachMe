@@ -314,17 +314,21 @@ export function cancelWithPenalty(
       record(escrow.tutorId, 'PENALTY_DEBT', -debt, tutorWallet.availableBalance,
         'Penalty debt recorded — will be deducted from next earning', session.id);
   } else {
+    // Student cancelled an accepted session:
+    // - Student gets back (fee - penalty)
+    // - Tutor gets back their net earnings from escrow + compensation slice of the penalty
+    const tutorEarnings = tutorNet + compensationToTutor;
     studentWallet.availableBalance += refundToStudent;
     studentWallet.acceptedCancellationCount = (studentWallet.acceptedCancellationCount ?? 0) + 1;
-    tutorWallet.availableBalance += compensationToTutor;
+    tutorWallet.availableBalance += tutorEarnings;
     record(escrow.studentId, 'REFUND', refundToStudent, studentWallet.availableBalance,
       `Partial refund after cancellation penalty${graceSuffix} · ${session.subject}`, session.id);
     record(escrow.studentId, 'CANCELLATION_PENALTY', -penaltyAmount, studentWallet.availableBalance,
       `Cancellation penalty${graceSuffix}`, session.id);
-    if (compensationToTutor > 0)
-      record(escrow.tutorId, 'CANCELLATION_COMPENSATION', compensationToTutor,
+    if (tutorEarnings > 0)
+      record(escrow.tutorId, 'CANCELLATION_COMPENSATION', tutorEarnings,
         tutorWallet.availableBalance,
-        `Compensation for student cancellation · ${session.subject}`, session.id);
+        `Earnings + compensation for student cancellation · ${session.subject}`, session.id);
   }
 
   escrow.status = 'REFUNDED';

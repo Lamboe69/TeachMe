@@ -51,6 +51,7 @@ export interface DemoDb {
 
 export const DEMO_STUDENT_EMAIL = 'mary.demo@tutorug.ug';
 export const DEMO_TUTOR_EMAIL = 'sarah.demo@tutorug.ug';
+export const DEMO_ADMIN_EMAIL = 'admin@tutorug.ug';
 export const DEMO_PASSWORD = 'Demo1234';
 
 const STORAGE_KEY = 'tutorug.demo.db.v5';
@@ -218,6 +219,17 @@ const USERS: DemoUser[] = [
     bio: 'Second-year student at Kyambogo University.',
     avatarUrl: null,
     createdAt: at(-90, 8),
+    password: DEMO_PASSWORD,
+  },
+  {
+    id: 'admin-001',
+    fullName: 'TutorUG Admin',
+    email: DEMO_ADMIN_EMAIL,
+    role: 'ADMIN',
+    phone: '+256 700 000 001',
+    bio: 'TutorUG platform administrator.',
+    avatarUrl: null,
+    createdAt: at(-365, 8),
     password: DEMO_PASSWORD,
   },
 ];
@@ -541,6 +553,15 @@ function seedWallets(): Record<string, Wallet> {
       currency: 'UGX',
       updatedAt: now,
     },
+    'admin-001': {
+      userId: 'admin-001',
+      availableBalance: 187500,
+      escrowBalance: 0,
+      debtBalance: 0,
+      acceptedCancellationCount: 0,
+      currency: 'UGX',
+      updatedAt: now,
+    },
   };
 }
 
@@ -643,6 +664,10 @@ export function ensureWalletRecords(db: DemoDb): void {
   }
   if (!db.wallets['tutor-001']) {
     db.wallets['tutor-001'] = seedWallets()['tutor-001'];
+    changed = true;
+  }
+  if (!db.wallets['admin-001']) {
+    db.wallets['admin-001'] = seedWallets()['admin-001'];
     changed = true;
   }
   if (changed) writeStorage(db);

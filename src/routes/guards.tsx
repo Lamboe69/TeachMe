@@ -59,6 +59,30 @@ export function RequireRole({
   return <>{children}</>;
 }
 
+/** Blocks the admin route from non-admin users. */
+export function RequireAdmin({ children }: { children: ReactNode }) {
+  const { status, user } = useAuth();
+  const location = useLocation();
+
+  if (status === 'loading') {
+    return (
+      <div className="container-page">
+        <LoadingState label="Checking your access…" />
+      </div>
+    );
+  }
+
+  if (status !== 'authenticated' || !user) {
+    return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
+  }
+
+  if (user.role !== 'ADMIN') {
+    return <Navigate to="/unauthorized" replace />;
+  }
+
+  return <>{children}</>;
+}
+
 /** Sends already-signed-in users away from the login / register pages. */
 export function PublicOnly({ children }: { children: ReactNode }) {
   const { status, user } = useAuth();

@@ -2,7 +2,7 @@
  * Domain models used across the Tutor UG frontend.
  */
 
-export type UserRole = 'STUDENT' | 'TUTOR';
+export type UserRole = 'STUDENT' | 'TUTOR' | 'ADMIN';
 
 export interface User {
   id: string;

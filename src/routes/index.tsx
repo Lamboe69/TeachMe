@@ -1,7 +1,7 @@
 import { createBrowserRouter } from 'react-router-dom';
 import { RootLayout } from '@/layouts/RootLayout';
 import { ErrorFallback } from '@/components/ErrorBoundary';
-import { PublicOnly, RequireAuth, RequireRole } from './guards';
+import { PublicOnly, RequireAuth, RequireRole, RequireAdmin } from './guards';
 import {
   BookSessionPage,
   ContactPage,
@@ -25,6 +25,7 @@ import {
   TutorsPage,
   UnauthorizedPage,
   WalletPage,
+  AdminPage,
 } from './lazy-pages';
 
 /**
@@ -169,6 +170,16 @@ export const router = createBrowserRouter([
               <FeedbackPage />
             </RequireRole>
           </RequireAuth>
+        ),
+      },
+
+      /* ------------------------------------------------------ Admin */
+      {
+        path: '/admin',
+        element: (
+          <RequireAdmin>
+            <AdminPage />
+          </RequireAdmin>
         ),
       },
 
