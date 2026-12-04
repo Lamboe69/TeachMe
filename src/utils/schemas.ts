@@ -77,6 +77,11 @@ export function buildBookingSchema(today: Date) {
       .string()
       .min(1, 'Choose a time for your session.')
       .regex(/^\d{2}:\d{2}$/, 'Choose a valid time.'),
+    durationMinutes: z
+      .number()
+      .int()
+      .min(30, 'Minimum session length is 30 minutes.')
+      .max(240, 'Maximum session length is 4 hours.'),
     message: z
       .string()
       .trim()

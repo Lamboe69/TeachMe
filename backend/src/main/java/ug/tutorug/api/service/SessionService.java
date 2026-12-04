@@ -211,7 +211,7 @@ public class SessionService {
         session.setDurationMinutes(duration);
         session.setStatus(SessionStatus.REQUESTED);
         session.setMessage(blankToNull(request.message()));
-        session.setFee(profile.getHourlyRate());
+        session.setFee(computeFee(profile.getHourlyRate(), duration));
         session.setCreatedAt(Instant.now());
         session.setUpdatedAt(Instant.now());
         sessionRepository.save(session);
@@ -585,5 +585,16 @@ public class SessionService {
         if (value == null) return null;
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    /**
+     * Calculates the session fee from the tutor's hourly rate and the booked
+     * duration. Rounds to the nearest 100 UGX for clean mobile-money amounts.
+     */
+    private long computeFee(long hourlyRate, int durationMinutes) {
+        if (hourlyRate <= 0 || durationMinutes <= 0) return 0;
+        long raw = Math.round((hourlyRate * (double) durationMinutes) / 60.0);
+        // Round to nearest 100 UGX
+        return Math.round(raw / 100.0) * 100;
     }
 }

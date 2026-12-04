@@ -40,8 +40,7 @@ export function BookSessionPage() {
   );
   const walletState = useAsyncData(() => services.wallet.getWallet(), []);
   const wallet = walletState.data;
-  const sessionFee = tutor?.hourlyRate ?? 0;
-  const needsTopUp = !!wallet && wallet.availableBalance < sessionFee;
+  const hourlyRate = tutor?.hourlyRate ?? 0;
 
   const today = useMemo(() => new Date(), []);
 
@@ -59,6 +58,7 @@ export function BookSessionPage() {
       subject: '',
       date: '',
       time: '09:00',
+      durationMinutes: 60,
       message: '',
     },
   });
@@ -66,6 +66,9 @@ export function BookSessionPage() {
   const subject = watch('subject');
   const date = watch('date');
   const selectedTime = watch('time');
+  const durationMinutes = watch('durationMinutes') ?? 60;
+  const sessionFee = Math.round(Math.round((hourlyRate * durationMinutes) / 60) / 100) * 100;
+  const needsTopUp = !!wallet && wallet.availableBalance < sessionFee;
 
   const hasSchedule = !!tutor?.availability?.some((slot) => slot.enabled);
   const availableTimes = useMemo(() => {
@@ -107,6 +110,7 @@ export function BookSessionPage() {
         tutorId,
         subject: values.subject.trim(),
         scheduledAt: `${values.date}T${values.time}:00`,
+        durationMinutes: values.durationMinutes,
         message: values.message?.trim() ? values.message.trim() : undefined,
       });
 
@@ -224,6 +228,20 @@ export function BookSessionPage() {
               />
             </div>
 
+            <Select
+              label="Duration"
+              error={errors.durationMinutes?.message}
+              required
+              options={[
+                { value: '30', label: '30 minutes' },
+                { value: '60', label: '1 hour' },
+                { value: '90', label: '1 hour 30 minutes' },
+                { value: '120', label: '2 hours' },
+                { value: '180', label: '3 hours' },
+              ]}
+              {...register('durationMinutes', { valueAsNumber: true })}
+            />
+
             {noSchedule ? (
               <Alert tone="warning" title="Availability not published">
                 {firstName(tutor.fullName)} has not published any available times yet, so booking
@@ -308,8 +326,9 @@ export function BookSessionPage() {
 
             <div className="mt-5 border-t border-[rgba(21,88,201,0.2)] pt-4">
               <p className="text-sm text-white/60">
-                <span className="block text-xs text-white/45">Rate per session</span>
-                <span className="text-lg font-bold text-white">{formatRate(tutor.hourlyRate)}</span>
+                <span className="block text-xs text-white/45">Session fee ({durationMinutes} min)</span>
+                <span className="text-lg font-bold text-white">{formatUGX(sessionFee)}</span>
+                <span className="ml-2 text-xs text-white/40">{formatRate(tutor.hourlyRate)} / hr</span>
               </p>
               <div className="mt-3 flex items-center justify-between rounded-xl bg-[rgba(212,255,36,0.08)] px-3 py-2.5 ring-1 ring-[rgba(212,255,36,0.25)]">
                 <span className="flex items-center gap-1.5 text-xs font-semibold text-volt-400">
