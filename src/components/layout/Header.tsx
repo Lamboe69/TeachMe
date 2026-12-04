@@ -63,9 +63,14 @@ export function Header() {
 
   const isAuthenticated = status === 'authenticated' && !!user;
   const isTutor = user?.role === 'TUTOR';
+  const isAdmin = user?.role === 'ADMIN';
 
   const navItems: NavItem[] = isAuthenticated
-    ? isTutor
+    ? isAdmin
+      ? [
+          { to: '/admin', label: 'Admin panel', icon: LayoutDashboard },
+        ]
+      : isTutor
       ? [
           { to: '/tutor/dashboard', label: 'Dashboard', icon: LayoutDashboard },
           { to: '/tutor/sessions', label: 'Sessions', icon: CalendarDays },
@@ -93,7 +98,7 @@ export function Header() {
     }
   };
 
-  const dashboardPath = isTutor ? '/tutor/dashboard' : '/student/dashboard';
+  const dashboardPath = isAdmin ? '/admin' : isTutor ? '/tutor/dashboard' : '/student/dashboard';
 
   return (
     <header className="sticky top-0 z-40 border-b border-[rgba(21,88,201,0.3)] bg-[#030407]/95 backdrop-blur supports-[backdrop-filter]:bg-[#030407]/85">

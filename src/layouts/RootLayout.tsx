@@ -26,7 +26,9 @@ function usesAppShell(pathname: string) {
     pathname === '/tutor/sessions' ||
     pathname.startsWith('/tutors/') ||
     pathname === '/sessions' ||
-    pathname.startsWith('/sessions/')
+    pathname.startsWith('/sessions/') ||
+    pathname === '/admin' ||
+    pathname.startsWith('/admin/')
   );
 }
 
