@@ -55,6 +55,11 @@ export function StudentProfilePageNew() {
         bio: formData.bio.trim() || undefined,
       });
       setUser(updated);
+      setFormData({
+        fullName: updated.fullName ?? '',
+        phone: updated.phone ?? '',
+        bio: updated.bio ?? '',
+      });
       toast.success('Profile updated', 'Your details have been saved.');
     } catch (error) {
       toast.error('Could not save', toAppError(error).message);

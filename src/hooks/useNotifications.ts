@@ -118,7 +118,9 @@ export function buildNotifications(
       items.push({
         id: `closed-${session.id}`,
         title: session.status === 'REJECTED' ? 'Request declined' : 'Session cancelled',
-        body: `${session.subject} · the fee was refunded to your wallet`,
+        body: session.status === 'REJECTED'
+          ? `${session.subject} · your fee has been refunded`
+          : `${session.subject} · check your wallet for the refund`,
         to: `/sessions/${session.id}`,
         at: stamp,
         icon: XCircle,

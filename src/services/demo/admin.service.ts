@@ -27,15 +27,21 @@ export async function getStats(): Promise<AdminStats> {
   }, 0);
 
   const penaltyRevenue = db.transactions
-    .filter((t) => t.type === 'CANCELLATION_PENALTY')
-    .reduce((sum, t) => sum + Math.round(Math.abs(t.amount) / 3), 0);
+    .filter((t) => t.userId === 'admin-001' && t.type === 'CANCELLATION_PENALTY')
+    .reduce((sum, t) => sum + Math.abs(t.amount), 0);
+
+  const withdrawals = db.transactions
+    .filter((t) => t.userId === 'admin-001' && t.type === 'WITHDRAWAL')
+    .reduce((sum, t) => sum + Math.abs(t.amount), 0);
+
+  const totalRevenue = sessionRevenue + penaltyRevenue - withdrawals;
 
   const pendingEscrow = Object.values(db.escrows)
     .filter((e) => e.status === 'HELD')
     .reduce((sum, e) => sum + e.amount, 0);
 
   return {
-    totalRevenue: sessionRevenue + penaltyRevenue,
+    totalRevenue,
     pendingEscrow,
     totalSessions: db.sessions.length,
     completedSessions: completed.length,
