@@ -41,6 +41,25 @@ export async function register(payload: RegisterRequest): Promise<LoginResponse>
     password: payload.password,
   };
   db.users.push(user);
+
+  if (payload.role === 'TUTOR') {
+    db.tutors.push({
+      id: user.id,
+      fullName: user.fullName,
+      email: user.email,
+      subjects: [],
+      bio: null,
+      hourlyRate: 0,
+      rating: null,
+      reviewCount: 0,
+      sessionCount: 0,
+      yearsExperience: null,
+      location: null,
+      avatarUrl: null,
+      availability: [],
+    });
+  }
+
   saveDb();
 
   // Account created — do NOT sign in automatically; user must log in.

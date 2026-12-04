@@ -185,9 +185,11 @@ export async function updateStatus(
 
   session.status = next;
   session.updatedAt = new Date().toISOString();
-  session.cancelledBy = userId;
-  session.cancellationReason = cancellationReason ?? null;
-  if (next === 'CANCELLED' && reason?.trim()) session.notes = reason.trim();
+  if (next === 'CANCELLED') {
+    session.cancelledBy = userId;
+    session.cancellationReason = cancellationReason ?? null;
+    if (reason?.trim()) session.notes = reason.trim();
+  }
 
   if (next === 'CANCELLED') {
     const wasAccepted = allowed.includes('COMPLETED'); // ACCEPTED allows COMPLETED

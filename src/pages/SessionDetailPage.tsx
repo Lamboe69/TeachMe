@@ -238,7 +238,11 @@ export function SessionDetailPage() {
                 <Alert tone="warning" className="mt-4">
                   {session.status === 'REJECTED'
                     ? 'The tutor could not take this session. Your fee has been refunded to your wallet — you can send a new request with a different time.'
-                    : 'This session was cancelled. Your fee has been refunded to your wallet — you can request a new one whenever you are ready.'}
+                    : session.cancelledBy === session.student?.id
+                      ? 'You cancelled this session. A cancellation penalty may have been applied — check your wallet for the exact refund amount.'
+                      : session.cancelledBy === session.tutor?.id
+                        ? 'The tutor cancelled this session. Your full fee has been refunded to your wallet, plus any applicable compensation.'
+                        : 'This session was cancelled. Any applicable refund has been returned to your wallet.'}
                 </Alert>
               ) : null}
 
