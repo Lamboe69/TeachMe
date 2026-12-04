@@ -9,7 +9,6 @@ import java.util.List;
 public record TutorResponse(
         String id,
         String fullName,
-        String email,
         List<String> subjects,
         String bio,
         long hourlyRate,

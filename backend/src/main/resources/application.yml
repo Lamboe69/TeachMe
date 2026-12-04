@@ -1,8 +1,8 @@
 server:
   port: ${PORT:8080}
   error:
-    include-message: always
-    include-binding-errors: always
+    include-message: on-param
+    include-binding-errors: on-param
 
 spring:
   application:
@@ -22,7 +22,7 @@ spring:
           time_zone: UTC
   h2:
     console:
-      enabled: true
+      enabled: ${H2_CONSOLE_ENABLED:false}
       path: /h2-console
   jackson:
     serialization:

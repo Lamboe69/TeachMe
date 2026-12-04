@@ -41,7 +41,6 @@ public class DtoMapper {
         return new TutorResponse(
                 tutor.getId(),
                 tutor.getFullName(),
-                tutor.getEmail(),
                 subjects,
                 tutor.getBio(),
                 profile == null ? 0L : profile.getHourlyRate(),

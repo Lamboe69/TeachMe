@@ -9,6 +9,8 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.Optional;
 import javax.crypto.SecretKey;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import ug.tutorug.api.config.AppProperties;
 import ug.tutorug.api.domain.User;
@@ -17,6 +19,8 @@ import ug.tutorug.api.domain.User;
 @Service
 public class JwtService {
 
+    private static final Logger log = LoggerFactory.getLogger(JwtService.class);
+    private static final String DEFAULT_SECRET = "tutorug-development-secret-change-me-please-1234567890";
     private static final String CHAT_SCOPE = "chat";
     private static final long CHAT_TICKET_SECONDS = 60;
 
@@ -26,7 +30,18 @@ public class JwtService {
 
     public JwtService(AppProperties properties) {
         AppProperties.Jwt jwt = properties.getJwt();
-        this.key = Keys.hmacShaKeyFor(jwt.getSecret().getBytes(StandardCharsets.UTF_8));
+        String secret = jwt.getSecret();
+        if (DEFAULT_SECRET.equals(secret)) {
+            String profile = System.getenv("SPRING_PROFILES_ACTIVE");
+            boolean isProd = profile != null && (profile.contains("prod") || profile.contains("postgres"));
+            if (isProd) {
+                throw new IllegalStateException(
+                        "JWT_SECRET must be set to a strong random value in production. "
+                                + "The default development secret must never be used outside local dev.");
+            }
+            log.warn("[SECURITY] Using the default JWT secret. Set JWT_SECRET before deploying.");
+        }
+        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expirationMillis = jwt.getExpirationMinutes() * 60_000L;
         this.issuer = jwt.getIssuer();
     }

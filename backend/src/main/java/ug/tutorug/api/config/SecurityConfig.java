@@ -52,10 +52,17 @@ public class SecurityConfig {
                                 "/api/auth/login",
                                 "/api/auth/forgot-password",
                                 "/error",
-                                "/h2-console/**",
                                 "/actuator/health",
                                 "/ws/**")
                         .permitAll()
+                        .requestMatchers("/h2-console/**")
+                        .access((authentication, context) -> {
+                            String enabled = context.getRequest().getServletContext()
+                                    .getInitParameter("h2-console-enabled");
+                            boolean allow = "true".equalsIgnoreCase(
+                                    System.getenv().getOrDefault("H2_CONSOLE_ENABLED", "false"));
+                            return new org.springframework.security.authorization.AuthorizationDecision(allow);
+                        })
                         .requestMatchers(HttpMethod.GET, "/api/tutors", "/api/tutors/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex

@@ -111,6 +111,8 @@ const ROLE_ALIASES: Record<string, UserRole> = {
   TUTOR: 'TUTOR',
   LEARNER: 'STUDENT',
   TEACHER: 'TUTOR',
+  // ADMIN is not a backend role; collapse to STUDENT so the UI never breaks.
+  ADMIN: 'STUDENT',
 };
 
 export function mapRole(value: unknown): UserRole {

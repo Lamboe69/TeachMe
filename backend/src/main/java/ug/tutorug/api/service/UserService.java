@@ -79,7 +79,8 @@ public class UserService {
             profile.setLocation(blankToNull(request.location()));
         }
         if (request.yearsExperience() != null) {
-            profile.setYearsExperience(request.yearsExperience());
+            // 0 or negative means "clear the field"
+            profile.setYearsExperience(request.yearsExperience() <= 0 ? null : request.yearsExperience());
         }
         if (request.availability() != null) {
             profile.getAvailability().clear();
