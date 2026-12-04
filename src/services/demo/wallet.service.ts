@@ -240,19 +240,24 @@ export function releaseSessionEarnings(session: Session): void {
   tutorWallet.availableBalance += netAfterDebt;
   tutorWallet.updatedAt = new Date().toISOString();
 
+  // Credit the platform wallet with the service fee.
+  const platformWallet = ensureWallet('admin-001');
+  platformWallet.availableBalance += fee;
+  platformWallet.updatedAt = new Date().toISOString();
+  record('admin-001', 'SESSION_EARNING', fee, platformWallet.availableBalance,
+    `Platform fee · ${session.subject} session`, session.id);
+
   escrow.status = 'RELEASED';
 
-  // Always record the gross earning first so the tutor can see what they earned.
   record(
     escrow.tutorId,
     'SESSION_EARNING',
     tutorNet,
-    tutorWallet.availableBalance + debtCollected, // balance before debt deduction
+    tutorWallet.availableBalance + debtCollected,
     `${session.subject} session earnings after ${PLATFORM_FEE_PERCENT}% TutorUG fee`,
     session.id,
   );
 
-  // Then record the debt deduction as a separate line so it is transparent.
   if (debtCollected > 0) {
     record(
       escrow.tutorId,
@@ -326,8 +331,20 @@ export function cancelWithPenalty(
     tutorWallet.availableBalance -= canPay;
     tutorWallet.debtBalance = (tutorWallet.debtBalance ?? 0) + debt;
     tutorWallet.acceptedCancellationCount = (tutorWallet.acceptedCancellationCount ?? 0) + 1;
-    record(escrow.studentId, 'REFUND', escrow.amount, studentWallet.availableBalance,
-      `Full refund — tutor cancelled ${session.subject} session`, session.id);
+
+    // Platform keeps 1/3 of whatever penalty was actually collected.
+    const platformCut = Math.round(canPay / 3);
+    const studentBonus = canPay - platformCut;
+    if (studentBonus > 0) studentWallet.availableBalance += studentBonus;
+    const platformWallet = ensureWallet('admin-001');
+    platformWallet.availableBalance += platformCut;
+    platformWallet.updatedAt = now;
+    if (platformCut > 0)
+      record('admin-001', 'CANCELLATION_PENALTY', platformCut, platformWallet.availableBalance,
+        `Platform cut · tutor cancellation penalty · ${session.subject}`, session.id);
+
+    record(escrow.studentId, 'REFUND', escrow.amount + studentBonus, studentWallet.availableBalance,
+      `Full refund + partial penalty bonus — tutor cancelled ${session.subject} session`, session.id);
     if (canPay > 0)
       record(escrow.tutorId, 'CANCELLATION_PENALTY', -canPay, tutorWallet.availableBalance,
         `Cancellation penalty${graceSuffix}`, session.id);
@@ -335,13 +352,20 @@ export function cancelWithPenalty(
       record(escrow.tutorId, 'PENALTY_DEBT', -debt, tutorWallet.availableBalance,
         'Penalty debt recorded — will be deducted from next earning', session.id);
   } else {
-    // Student cancelled an accepted session:
-    // - Student gets back (fee - penalty)
-    // - Tutor gets back their net earnings from escrow + compensation slice of the penalty
+    // Student cancelled: tutor gets net escrow + compensation, platform keeps its cut.
     const tutorEarnings = tutorNet + compensationToTutor;
+    const platformCut = penaltyAmount - compensationToTutor;
     studentWallet.availableBalance += refundToStudent;
     studentWallet.acceptedCancellationCount = (studentWallet.acceptedCancellationCount ?? 0) + 1;
     tutorWallet.availableBalance += tutorEarnings;
+
+    const platformWallet = ensureWallet('admin-001');
+    platformWallet.availableBalance += platformCut;
+    platformWallet.updatedAt = now;
+    if (platformCut > 0)
+      record('admin-001', 'CANCELLATION_PENALTY', platformCut, platformWallet.availableBalance,
+        `Platform cut · student cancellation penalty · ${session.subject}`, session.id);
+
     record(escrow.studentId, 'REFUND', refundToStudent, studentWallet.availableBalance,
       `Partial refund after cancellation penalty${graceSuffix} · ${session.subject}`, session.id);
     record(escrow.studentId, 'CANCELLATION_PENALTY', -penaltyAmount, studentWallet.availableBalance,
