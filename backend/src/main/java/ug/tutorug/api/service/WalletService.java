@@ -73,7 +73,7 @@ public class WalletService {
         });
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public WalletResponse getWallet() {
         User user = currentUser.requireUser();
         return WalletResponse.from(getOrCreate(user.getId()));
@@ -89,29 +89,62 @@ public class WalletService {
 
     @Transactional
     public WalletResponse topUp(MobileMoneyRequest request) {
+        if (!properties.getWallet().isAllowSimulatedTopUp()) {
+            throw new ApiException(403,
+                    "Mobile-money top-ups are not available yet. Your wallet will be credited "
+                            + "once the payment provider confirms the transfer.",
+                    java.util.Map.of());
+        }
+
         User user = currentUser.requireUser();
         long amount = validateAmount(request.amount());
         String phone = validatePhone(request.phone());
         MobileNetwork network = normalizeNetwork(request.network());
+        String idempotencyKey = normalizeReference(request.reference());
 
         Wallet wallet = getOrCreate(user.getId());
+        if (idempotencyKey != null && transactionRepository
+                .existsByUser_IdAndIdempotencyKey(user.getId(), idempotencyKey)) {
+            // Replayed request: report the current balance without crediting twice.
+            return WalletResponse.from(wallet);
+        }
+
         wallet.setAvailableBalance(wallet.getAvailableBalance() + amount);
         wallet.setUpdatedAt(Instant.now());
         walletRepository.save(wallet);
 
-        record(user, WalletTransactionType.TOP_UP, amount, wallet.getAvailableBalance(),
-                "Top-up via " + label(network) + " · " + phone, null);
+        WalletTransaction transaction = record(user, WalletTransactionType.TOP_UP, amount,
+                wallet.getAvailableBalance(), "Top-up via " + label(network) + " · " + phone, null);
+        if (idempotencyKey != null) {
+            transaction.setIdempotencyKey(idempotencyKey);
+            transactionRepository.save(transaction);
+        }
+
+        // Recover any outstanding penalty debt before the user can spend this money.
+        deductDebtIfAny(wallet, null);
         return WalletResponse.from(wallet);
     }
 
     @Transactional
     public WalletResponse withdraw(MobileMoneyRequest request) {
+        if (!properties.getWallet().isAllowSimulatedTopUp()) {
+            throw new ApiException(403,
+                    "Withdrawals are not available yet. Your earnings will be paid out once the "
+                            + "payment provider integration is live.",
+                    java.util.Map.of());
+        }
+
         User user = currentUser.requireUser();
         long amount = validateAmount(request.amount());
         String phone = validatePhone(request.phone());
         MobileNetwork network = normalizeNetwork(request.network());
+        String idempotencyKey = normalizeReference(request.reference());
 
         Wallet wallet = getOrCreate(user.getId());
+        if (idempotencyKey != null && transactionRepository
+                .existsByUser_IdAndIdempotencyKey(user.getId(), idempotencyKey)) {
+            return WalletResponse.from(wallet);
+        }
         if (amount > wallet.getAvailableBalance()) {
             throw new ApiException(400, "You cannot withdraw more than your available balance.",
                     java.util.Map.of("amount", "Amount exceeds your available balance."));
@@ -121,19 +154,31 @@ public class WalletService {
         wallet.setUpdatedAt(Instant.now());
         walletRepository.save(wallet);
 
-        record(user, WalletTransactionType.WITHDRAWAL, -amount, wallet.getAvailableBalance(),
-                "Withdrawal to " + label(network) + " · " + phone, null);
+        WalletTransaction transaction = record(user, WalletTransactionType.WITHDRAWAL, -amount,
+                wallet.getAvailableBalance(), "Withdrawal to " + label(network) + " · " + phone,
+                null);
+        if (idempotencyKey != null) {
+            transaction.setIdempotencyKey(idempotencyKey);
+            transactionRepository.save(transaction);
+        }
         return WalletResponse.from(wallet);
     }
 
-    /** Moves a session fee from the student's available balance into escrow. */
+    /**
+     * Moves a session fee from the student's available balance into escrow.
+     *
+     * <p>The gross fee is held once, on the student's side only. The tutor's
+     * payout and the platform fee are snapshotted on the escrow row so later
+     * config changes cannot create or destroy money at settlement time.
+     */
     @Transactional
     public void holdSessionFunds(TutoringSession session) {
         long amount = session.getFee() == null ? 0L : session.getFee();
         if (amount <= 0) return;
 
         Escrow existing = escrowRepository.findById(session.getId()).orElse(null);
-        if (existing != null && existing.getStatus() != EscrowStatus.REFUNDED) return;
+        if (existing != null && existing.getStatus() == EscrowStatus.HELD) return;
+        if (existing != null && existing.getStatus() == EscrowStatus.RELEASED) return;
 
         Wallet studentWallet = getOrCreate(session.getStudent().getId());
         if (studentWallet.getAvailableBalance() < amount) {
@@ -142,23 +187,20 @@ public class WalletService {
                     java.util.Map.of("wallet", "Top up your wallet to book this session."));
         }
 
-        long tutorNet = netOf(amount);
-        Wallet tutorWallet = getOrCreate(session.getTutor().getId());
+        int feePercent = properties.getPlatformFeePercent();
 
         studentWallet.setAvailableBalance(studentWallet.getAvailableBalance() - amount);
         studentWallet.setEscrowBalance(studentWallet.getEscrowBalance() + amount);
         studentWallet.setUpdatedAt(Instant.now());
         walletRepository.save(studentWallet);
 
-        tutorWallet.setEscrowBalance(tutorWallet.getEscrowBalance() + tutorNet);
-        tutorWallet.setUpdatedAt(Instant.now());
-        walletRepository.save(tutorWallet);
-
         Escrow escrow = existing != null ? existing : new Escrow();
         escrow.setSessionId(session.getId());
         escrow.setStudentId(session.getStudent().getId());
         escrow.setTutorId(session.getTutor().getId());
         escrow.setAmount(amount);
+        escrow.setPlatformFeePercent(feePercent);
+        escrow.setTutorNet(netOf(amount, feePercent));
         escrow.setStatus(EscrowStatus.HELD);
         escrow.setCreatedAt(Instant.now());
         escrowRepository.save(escrow);
@@ -169,21 +211,20 @@ public class WalletService {
                 session.getId());
     }
 
-    /** Releases held funds to the tutor, minus the platform fee. */
+    /** Releases held funds to the tutor, minus the platform fee locked in at booking. */
     @Transactional
     public void releaseSessionEarnings(TutoringSession session) {
         Escrow escrow = escrowRepository.findById(session.getId()).orElse(null);
         if (escrow == null || escrow.getStatus() != EscrowStatus.HELD) return;
 
-        long tutorNet = netOf(escrow.getAmount());
+        long tutorNet = escrow.getTutorNet();
 
         Wallet studentWallet = getOrCreate(escrow.getStudentId());
-        studentWallet.setEscrowBalance(Math.max(0, studentWallet.getEscrowBalance() - escrow.getAmount()));
+        studentWallet.setEscrowBalance(studentWallet.getEscrowBalance() - escrow.getAmount());
         studentWallet.setUpdatedAt(Instant.now());
         walletRepository.save(studentWallet);
 
         Wallet tutorWallet = getOrCreate(escrow.getTutorId());
-        tutorWallet.setEscrowBalance(Math.max(0, tutorWallet.getEscrowBalance() - tutorNet));
         tutorWallet.setAvailableBalance(tutorWallet.getAvailableBalance() + tutorNet);
         tutorWallet.setUpdatedAt(Instant.now());
         walletRepository.save(tutorWallet);
@@ -194,7 +235,7 @@ public class WalletService {
         User tutor = userRepository.findById(escrow.getTutorId()).orElseThrow();
         record(tutor, WalletTransactionType.SESSION_EARNING, tutorNet,
                 tutorWallet.getAvailableBalance(),
-                session.getSubject() + " session earnings after " + properties.getPlatformFeePercent()
+                session.getSubject() + " session earnings after " + escrow.getPlatformFeePercent()
                         + "% TutorUG fee",
                 session.getId());
     }
@@ -205,18 +246,11 @@ public class WalletService {
         Escrow escrow = escrowRepository.findById(session.getId()).orElse(null);
         if (escrow == null || escrow.getStatus() != EscrowStatus.HELD) return;
 
-        long tutorNet = netOf(escrow.getAmount());
-
         Wallet studentWallet = getOrCreate(escrow.getStudentId());
-        studentWallet.setEscrowBalance(Math.max(0, studentWallet.getEscrowBalance() - escrow.getAmount()));
+        studentWallet.setEscrowBalance(studentWallet.getEscrowBalance() - escrow.getAmount());
         studentWallet.setAvailableBalance(studentWallet.getAvailableBalance() + escrow.getAmount());
         studentWallet.setUpdatedAt(Instant.now());
         walletRepository.save(studentWallet);
-
-        Wallet tutorWallet = getOrCreate(escrow.getTutorId());
-        tutorWallet.setEscrowBalance(Math.max(0, tutorWallet.getEscrowBalance() - tutorNet));
-        tutorWallet.setUpdatedAt(Instant.now());
-        walletRepository.save(tutorWallet);
 
         escrow.setStatus(EscrowStatus.REFUNDED);
         escrowRepository.save(escrow);
@@ -225,6 +259,38 @@ public class WalletService {
         record(student, WalletTransactionType.REFUND, escrow.getAmount(),
                 studentWallet.getAvailableBalance(),
                 "Refund for " + session.getSubject() + " session · " + session.getTutor().getFullName(),
+                session.getId());
+    }
+
+    /**
+     * Settles a session where neither party confirmed attendance (a no-show).
+     * The student is refunded the fee minus their share of the penalty; the
+     * tutor forfeits their expected earnings (their share) and is not credited.
+     * This must never count against the student's first-time cancellation grace.
+     */
+    @Transactional
+    public void settleNoShow(TutoringSession session, long studentPenalty) {
+        Escrow escrow = escrowRepository.findById(session.getId()).orElse(null);
+        if (escrow == null || escrow.getStatus() != EscrowStatus.HELD) return;
+
+        long amount = escrow.getAmount();
+        long penalty = Math.max(0, Math.min(studentPenalty, amount));
+        long refund = amount - penalty;
+
+        Wallet studentWallet = getOrCreate(escrow.getStudentId());
+        studentWallet.setEscrowBalance(studentWallet.getEscrowBalance() - amount);
+        studentWallet.setAvailableBalance(studentWallet.getAvailableBalance() + refund);
+        studentWallet.setUpdatedAt(Instant.now());
+        walletRepository.save(studentWallet);
+
+        escrow.setStatus(EscrowStatus.REFUNDED);
+        escrowRepository.save(escrow);
+
+        User student = userRepository.findById(escrow.getStudentId()).orElseThrow();
+        record(student, WalletTransactionType.REFUND, refund,
+                studentWallet.getAvailableBalance(),
+                "No-show settlement: refund after a UGX " + penalty + " penalty · "
+                        + session.getSubject(),
                 session.getId());
     }
 
@@ -246,12 +312,10 @@ public class WalletService {
 
         Wallet studentWallet = getOrCreate(escrow.getStudentId());
         Wallet tutorWallet   = getOrCreate(escrow.getTutorId());
-        long tutorEscrowNet  = netOf(escrow.getAmount());
         Instant now          = Instant.now();
 
-        // Release escrow on both sides
-        studentWallet.setEscrowBalance(Math.max(0, studentWallet.getEscrowBalance() - escrow.getAmount()));
-        tutorWallet.setEscrowBalance(Math.max(0, tutorWallet.getEscrowBalance() - tutorEscrowNet));
+        // Release the gross fee from the student's escrow (held once, gross).
+        studentWallet.setEscrowBalance(studentWallet.getEscrowBalance() - escrow.getAmount());
 
         if (cancelledByTutor) {
             // Student gets full refund
@@ -305,13 +369,11 @@ public class WalletService {
             User student = userRepository.findById(escrow.getStudentId()).orElseThrow();
             User tutor   = userRepository.findById(escrow.getTutorId()).orElseThrow();
             String graceSuffix = preview.isFirstTimeGrace() ? " (first-time 50% grace applied)" : "";
+            // Record one net refund row so the ledger sums to the real balance change.
             record(student, WalletTransactionType.REFUND, refund,
                     studentWallet.getAvailableBalance(),
-                    "Partial refund after cancellation penalty" + graceSuffix + " · " + session.getSubject(),
-                    session.getId());
-            record(student, WalletTransactionType.CANCELLATION_PENALTY, -preview.penaltyAmount(),
-                    studentWallet.getAvailableBalance(),
-                    "Cancellation penalty " + preview.tier() + " tier" + graceSuffix,
+                    "Partial refund after a " + preview.penaltyAmount() + " UGX cancellation penalty "
+                            + preview.tier() + " tier" + graceSuffix + " · " + session.getSubject(),
                     session.getId());
             if (toTutor > 0) {
                 record(tutor, WalletTransactionType.CANCELLATION_COMPENSATION, toTutor,
@@ -348,9 +410,15 @@ public class WalletService {
         }
     }
 
-    private long netOf(long amount) {
-        long fee = Math.round((amount * properties.getPlatformFeePercent()) / 100.0);
+    private long netOf(long amount, int feePercent) {
+        long fee = Math.round((amount * feePercent) / 100.0);
         return Math.max(0, amount - fee);
+    }
+
+    private String normalizeReference(String reference) {
+        if (reference == null) return null;
+        String trimmed = reference.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private WalletTransaction record(

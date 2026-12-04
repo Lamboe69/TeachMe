@@ -7,4 +7,6 @@ import ug.tutorug.api.domain.WalletTransaction;
 public interface WalletTransactionRepository extends JpaRepository<WalletTransaction, String> {
 
     List<WalletTransaction> findByUser_IdOrderByCreatedAtDesc(String userId);
+
+    boolean existsByUser_IdAndIdempotencyKey(String userId, String idempotencyKey);
 }

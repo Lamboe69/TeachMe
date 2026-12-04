@@ -64,6 +64,8 @@ export interface MobileMoneyRequest {
   amount: number;
   phone: string;
   network: 'MTN' | 'AIRTEL';
+  /** Optional idempotency key so a retried transfer is not applied twice. */
+  reference?: string;
 }
 
 export type TopUpRequest = MobileMoneyRequest;

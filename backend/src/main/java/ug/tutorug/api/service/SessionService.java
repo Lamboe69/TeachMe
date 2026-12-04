@@ -115,7 +115,7 @@ public class SessionService {
      * without actually cancelling it. The frontend shows this to the user before
      * they confirm.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public CancelPreviewResponse getCancelPreview(String id) {
         User actor = currentUser.requireUser();
         TutoringSession session = requireParticipant(id, actor);
@@ -123,6 +123,7 @@ public class SessionService {
         if (session.getStatus() != SessionStatus.ACCEPTED) {
             throw ApiException.badRequest("Penalty preview is only available for accepted sessions.");
         }
+        requireCancellable(session);
 
         boolean isTutor = session.getTutor().getId().equals(actor.getId());
         long fee = session.getFee() == null ? 0L : session.getFee();
@@ -295,6 +296,7 @@ public class SessionService {
                 && session.getStatus() != SessionStatus.REQUESTED) {
             throw ApiException.badRequest("Mutual cancellation is only available for active sessions.");
         }
+        requireCancellable(session);
 
         // Anti-abuse: actor cannot be the one who already requested it
         if (actor.getId().equals(session.getMutualCancelRequestedBy())) {
@@ -377,23 +379,83 @@ public class SessionService {
     // ── auto-expiry scheduler ────────────────────────────────────────────────
 
     /**
-     * Runs every hour. Any ACCEPTED session whose scheduled time was more than
-     * 48 hours ago with no confirmation from either party is auto-cancelled.
-     * Both parties are penalised at the CLOSE tier (no-show = worst tier).
-     * The penalty is split 50/50 between them and kept by the platform.
+     * Runs every hour and resolves sessions that would otherwise strand escrow:
+     * <ul>
+     *   <li>unanswered {@code REQUESTED} bookings past their start time are
+     *       cancelled and fully refunded;</li>
+     *   <li>{@code ACCEPTED} sessions past start + 48h are settled based on who
+     *       confirmed: both → completed, tutor only → tutor paid, student only →
+     *       full refund and tutor penalised, neither → split no-show penalty.</li>
+     * </ul>
      */
     @Scheduled(fixedDelay = 3_600_000) // every hour
     @Transactional
     public void expireNoShowSessions() {
+        expireStaleRequests();
+        expireUnconfirmedAcceptedSessions();
+    }
+
+    private void expireStaleRequests() {
+        LocalDateTime now = LocalDateTime.now(zone());
+        for (TutoringSession session : sessionRepository
+                .findByStatusAndScheduledAtBefore(SessionStatus.REQUESTED, now)) {
+            log.info("Expiring unanswered booking request {}", session.getId());
+            session.setStatus(SessionStatus.CANCELLED);
+            session.setCancelledBy("SYSTEM");
+            session.setCancellationReason("REQUEST_EXPIRED");
+            session.setNotes("Auto-cancelled: the tutor did not respond before the session time.");
+            session.setUpdatedAt(Instant.now());
+            sessionRepository.save(session);
+            walletService.refundSessionFunds(session);
+        }
+    }
+
+    private void expireUnconfirmedAcceptedSessions() {
         Instant cutoff = Instant.now().minus(NO_SHOW_EXPIRY_HOURS, ChronoUnit.HOURS);
         List<TutoringSession> expired = sessionRepository
                 .findByStatusAndScheduledAtBefore(SessionStatus.ACCEPTED,
                         LocalDateTime.ofInstant(cutoff, zone()));
 
         for (TutoringSession session : expired) {
-            if (session.getStudentConfirmedAt() != null || session.getTutorConfirmedAt() != null) {
-                continue; // at least one party confirmed — don't auto-expire
+            boolean studentConfirmed = session.getStudentConfirmedAt() != null;
+            boolean tutorConfirmed = session.getTutorConfirmedAt() != null;
+
+            if (studentConfirmed && tutorConfirmed) {
+                continue; // settled through the normal completion flow
             }
+
+            if (tutorConfirmed) {
+                // The tutor attended but the student never confirmed: pay the tutor.
+                log.info("Settling student no-show for session {}", session.getId());
+                session.setStatus(SessionStatus.COMPLETED);
+                session.setNotes("Auto-completed: tutor attended, student did not confirm.");
+                session.setUpdatedAt(Instant.now());
+                sessionRepository.save(session);
+                walletService.releaseSessionEarnings(session);
+                Wallet tutorWallet = walletService.getOrCreate(session.getTutor().getId());
+                walletService.deductDebtIfAny(tutorWallet, session.getId());
+                continue;
+            }
+
+            if (studentConfirmed) {
+                // The student attended but the tutor never confirmed: refund and penalise.
+                log.info("Settling tutor no-show for session {}", session.getId());
+                long fee = session.getFee() == null ? 0L : session.getFee();
+                Wallet tutorWallet = walletService.getOrCreate(session.getTutor().getId());
+                CancellationPolicy.Preview preview = CancellationPolicy.tutorCancel(
+                        fee, session.getScheduledAt(), zone(),
+                        tutorWallet.getAcceptedCancellationCount());
+                session.setStatus(SessionStatus.CANCELLED);
+                session.setCancelledBy("SYSTEM");
+                session.setCancellationReason("TUTOR_NO_SHOW");
+                session.setNotes("Auto-cancelled: tutor did not confirm attendance.");
+                session.setUpdatedAt(Instant.now());
+                sessionRepository.save(session);
+                walletService.cancelWithPenalty(session, true, preview);
+                continue;
+            }
+
+            // Neither party confirmed: split the no-show penalty.
             log.info("Auto-expiring no-show session {}", session.getId());
             session.setStatus(SessionStatus.CANCELLED);
             session.setCancelledBy("SYSTEM");
@@ -402,11 +464,10 @@ public class SessionService {
             session.setUpdatedAt(Instant.now());
             sessionRepository.save(session);
 
-            // No-show: charge both parties the CLOSE-tier rate, split from escrow
             long fee = session.getFee() == null ? 0L : session.getFee();
             if (fee > 0) {
                 long eachPenalty = Math.round(fee * 0.15 / 2.0);
-                applyNoShowPenalty(session, eachPenalty);
+                walletService.settleNoShow(session, eachPenalty);
             } else {
                 walletService.refundSessionFunds(session);
             }
@@ -448,6 +509,7 @@ public class SessionService {
     private SessionResponse handleCancel(TutoringSession session, User actor, boolean isTutor,
             String reason, String cancellationReason) {
         boolean wasAccepted = session.getStatus() == SessionStatus.ACCEPTED;
+        requireCancellable(session);
         Instant now = Instant.now();
 
         session.setStatus(SessionStatus.CANCELLED);
@@ -475,13 +537,25 @@ public class SessionService {
         return dtoMapper.toSession(session);
     }
 
-    private void applyNoShowPenalty(TutoringSession session, long eachPenalty) {
-        // Simplified: refund both minus the no-show penalty (kept by platform via escrow)
-        // We reuse cancelWithPenalty with a synthetic preview that splits the penalty evenly
-        long fee = session.getFee() == null ? 0L : session.getFee();
-        CancellationPolicy.Preview preview = new CancellationPolicy.Preview(
-                fee, eachPenalty * 2, fee - eachPenalty * 2, 0, eachPenalty * 2, 0, false, "CLOSE");
-        walletService.cancelWithPenalty(session, false, preview);
+    /**
+     * A session can only be voluntarily cancelled before it starts and before
+     * either party confirms attendance. Once it has started, the only legitimate
+     * outcomes are completion or the automatic no-show settlement — otherwise a
+     * student could take the lesson and then "cancel" to pay only a small penalty.
+     */
+    private void requireCancellable(TutoringSession session) {
+        if (session.getStudentConfirmedAt() != null || session.getTutorConfirmedAt() != null) {
+            throw ApiException.conflict(
+                    "This session has already been confirmed and can no longer be cancelled. "
+                            + "Complete it or wait for automatic resolution.");
+        }
+        if (session.getStatus() == SessionStatus.ACCEPTED
+                && session.getScheduledAt() != null
+                && !session.getScheduledAt().isAfter(LocalDateTime.now(zone()))) {
+            throw ApiException.conflict(
+                    "This session has already started and can no longer be cancelled. "
+                            + "Confirm attendance or wait for automatic resolution.");
+        }
     }
 
     private TutoringSession requireParticipant(String id, User user) {

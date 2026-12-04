@@ -231,6 +231,65 @@ class ApiIntegrationTest {
         assertThat(json(result).get("fieldErrors").has("scheduledAt")).isTrue();
     }
 
+    @Test
+    void cannotCancelAnAcceptedSessionAfterItHasStarted() throws Exception {
+        String studentToken = login("mary.demo@tutorug.ug");
+        String tutorToken = login("sarah.demo@tutorug.ug");
+        String tutorId = json(mockMvc.perform(get("/api/tutors?search=Sarah")).andReturn())
+                .get("content").get(0).get("id").asText();
+
+        MvcResult booking = mockMvc.perform(post("/api/sessions")
+                        .header("Authorization", "Bearer " + studentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tutorId\":\"" + tutorId + "\",\"subject\":\"Physics\","
+                                + "\"scheduledAt\":\"" + nextTuesdayAtTen() + "\"}"))
+                .andReturn();
+        String sessionId = json(booking).get("id").asText();
+
+        mockMvc.perform(patch("/api/sessions/" + sessionId + "/status")
+                        .header("Authorization", "Bearer " + tutorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"ACCEPTED\"}"))
+                .andReturn();
+
+        // Pretend the session has already happened.
+        TutoringSession session = sessionRepository.findById(sessionId).orElseThrow();
+        session.setScheduledAt(LocalDateTime.now(KAMPALA).minusHours(1));
+        sessionRepository.save(session);
+
+        MvcResult cancel = mockMvc.perform(patch("/api/sessions/" + sessionId + "/status")
+                        .header("Authorization", "Bearer " + studentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"CANCELLED\",\"cancellationReason\":\"CHANGED_MIND\"}"))
+                .andReturn();
+
+        assertThat(cancel.getResponse().getStatus()).isEqualTo(409);
+    }
+
+    @Test
+    void replayedTopUpWithSameReferenceCreditsOnlyOnce() throws Exception {
+        String studentToken = login("mary.demo@tutorug.ug");
+        long before = json(mockMvc.perform(get("/api/wallet")
+                        .header("Authorization", "Bearer " + studentToken)).andReturn())
+                .get("availableBalance").asLong();
+
+        String body = "{\"amount\":10000,\"phone\":\"+256772445019\",\"network\":\"MTN\","
+                + "\"reference\":\"idempotency-regression-1\"}";
+
+        mockMvc.perform(post("/api/wallet/top-up")
+                        .header("Authorization", "Bearer " + studentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andReturn();
+        MvcResult replay = mockMvc.perform(post("/api/wallet/top-up")
+                        .header("Authorization", "Bearer " + studentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andReturn();
+
+        assertThat(json(replay).get("availableBalance").asLong()).isEqualTo(before + 10_000);
+    }
+
     private LocalDate nextTuesday() {
         LocalDate date = LocalDate.now(KAMPALA);
         while (date.getDayOfWeek() != DayOfWeek.TUESDAY) {

@@ -100,23 +100,25 @@ public final class CancellationPolicy {
 
     // ── helpers ──────────────────────────────────────────────────────────────
 
+    private static final long FAR_SECONDS = 24 * 3600L;
+    private static final long MID_SECONDS = 6 * 3600L;
+
     private static double tierRate(LocalDateTime scheduledAt, ZoneId zone) {
-        long hoursUntil = hoursUntil(scheduledAt, zone);
-        if (hoursUntil >= 24) return TIER_FAR;
-        if (hoursUntil >= 6)  return TIER_MID;
+        long seconds = secondsUntil(scheduledAt, zone);
+        if (seconds >= FAR_SECONDS) return TIER_FAR;
+        if (seconds >= MID_SECONDS) return TIER_MID;
         return TIER_CLOSE;
     }
 
     private static String tierLabel(LocalDateTime scheduledAt, ZoneId zone) {
-        long hoursUntil = hoursUntil(scheduledAt, zone);
-        if (hoursUntil >= 24) return "FAR";
-        if (hoursUntil >= 6)  return "MID";
+        long seconds = secondsUntil(scheduledAt, zone);
+        if (seconds >= FAR_SECONDS) return "FAR";
+        if (seconds >= MID_SECONDS) return "MID";
         return "CLOSE";
     }
 
-    private static long hoursUntil(LocalDateTime scheduledAt, ZoneId zone) {
+    private static long secondsUntil(LocalDateTime scheduledAt, ZoneId zone) {
         Instant sessionInstant = scheduledAt.atZone(zone).toInstant();
-        long seconds = Duration.between(Instant.now(), sessionInstant).getSeconds();
-        return seconds / 3600;
+        return Duration.between(Instant.now(), sessionInstant).getSeconds();
     }
 }

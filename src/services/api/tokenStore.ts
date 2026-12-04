@@ -9,8 +9,9 @@ import { AUTH_MODE } from '@/app/config';
  *   closes) purely so a page refresh does not log the user out.
  * - Passwords are never stored. `localStorage` is never used for secrets.
  *
- * In the default `cookie` auth mode this module is unused: the backend sets
- * an HttpOnly cookie and JavaScript never reads it.
+ * `bearer` is the default because the shipped backend is stateless bearer
+ * auth. In `cookie` mode this module is unused: the backend sets an HttpOnly
+ * cookie and JavaScript never reads it.
  */
 
 const STORAGE_KEY = 'tutorug.access-token';

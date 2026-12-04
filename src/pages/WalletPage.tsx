@@ -8,7 +8,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { useAsyncData } from '@/hooks/useAsyncData';
-import { services } from '@/services';
+import { services, isDemoMode } from '@/services';
 import { PLATFORM_FEE_PERCENT } from '@/app/config';
 import { toAppError } from '@/utils/apiError';
 import { formatRelative, formatUGX } from '@/utils/format';
@@ -73,6 +73,7 @@ export function WalletPage() {
   const [network, setNetwork] = useState<MobileMoneyNetwork>('MTN');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [reference, setReference] = useState('');
 
   const totalIn  = useMemo(() => transactions.filter((t) => t.amount > 0).reduce((s, t) => s + t.amount, 0), [transactions]);
   const totalOut = useMemo(() => transactions.filter((t) => t.amount < 0).reduce((s, t) => s + Math.abs(t.amount), 0), [transactions]);
@@ -120,8 +121,15 @@ export function WalletPage() {
     URL.revokeObjectURL(url);
   }
 
+  function newReference(): string {
+    const random = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    return `MM-${random}`;
+  }
   function openModal(next: Exclude<Mode, null>) {
-    setMode(next); setAmount(''); setPhone(user?.phone ?? ''); setNetwork('MTN'); setFormError(null);
+    setMode(next); setAmount(''); setPhone(user?.phone ?? ''); setNetwork('MTN');
+    setFormError(null); setReference(newReference());
   }
   function closeModal() { if (submitting) return; setMode(null); }
 
@@ -133,7 +141,7 @@ export function WalletPage() {
     if (mode === 'withdraw' && wallet && numeric > wallet.availableBalance) { setFormError('You cannot withdraw more than your available balance.'); return; }
     setSubmitting(true);
     try {
-      const payload = { amount: numeric, phone, network };
+      const payload = { amount: numeric, phone, network, reference };
       if (mode === 'topup') {
         await services.wallet.topUp(payload);
         toast.success('Wallet topped up', `${formatUGX(numeric)} added via ${network === 'AIRTEL' ? 'Airtel Money' : 'MTN MoMo'}.`);
@@ -522,7 +530,9 @@ export function WalletPage() {
           <div className="rounded-xl p-4 text-xs" style={{ background: 'rgba(212,255,36,0.06)', border: '1px solid rgba(212,255,36,0.15)', color: 'rgba(212,255,36,0.7)' }}>
             <p className="flex items-start gap-1.5">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              Demo mode: the {mode === 'topup' ? 'top-up' : 'withdrawal'} is simulated instantly. No real money moves.
+              {isDemoMode
+                ? `Demo mode: the ${mode === 'topup' ? 'top-up' : 'withdrawal'} is simulated instantly. No real money moves.`
+                : `Your mobile-money provider will confirm this ${mode === 'topup' ? 'top-up' : 'withdrawal'} before it is finalised.`}
             </p>
           </div>
         </form>

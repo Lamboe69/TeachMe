@@ -6,6 +6,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
 
 /**
@@ -28,12 +29,52 @@ public class Escrow {
     @Column(nullable = false)
     private long amount;
 
+    /** Platform fee percent captured when the funds were held (snapshot). */
+    @Column(nullable = false)
+    private int platformFeePercent;
+
+    /** Tutor payout captured when the funds were held (snapshot of {@code amount} minus fee). */
+    @Column(nullable = false)
+    private long tutorNet;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private EscrowStatus status = EscrowStatus.HELD;
 
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
+
+    /**
+     * Optimistic lock. Release, refund and cancel all transition the escrow
+     * from {@code HELD}; this prevents two concurrent settlements from paying
+     * the same session out twice.
+     */
+    @Version
+    private long version;
+
+    public long getPlatformFeePercent() {
+        return platformFeePercent;
+    }
+
+    public void setPlatformFeePercent(int platformFeePercent) {
+        this.platformFeePercent = platformFeePercent;
+    }
+
+    public long getTutorNet() {
+        return tutorNet;
+    }
+
+    public void setTutorNet(long tutorNet) {
+        this.tutorNet = tutorNet;
+    }
+
+    public long getVersion() {
+        return version;
+    }
+
+    public void setVersion(long version) {
+        this.version = version;
+    }
 
     public String getSessionId() {
         return sessionId;

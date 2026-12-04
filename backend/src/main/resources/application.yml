@@ -35,6 +35,10 @@ app:
     issuer: tutorug
   platform-fee-percent: ${PLATFORM_FEE_PERCENT:10}
   time-zone: ${APP_TIME_ZONE:Africa/Kampala}
+  wallet:
+    # Local/demo only: allow top-ups without a verified mobile-money callback.
+    # MUST be false in any environment that handles real money.
+    allow-simulated-top-up: ${ALLOW_SIMULATED_TOP_UP:true}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:4173,http://localhost:3000,https://lamboe69.github.io}
   seed:

@@ -11,3 +11,8 @@ spring:
   h2:
     console:
       enabled: false
+
+app:
+  wallet:
+    # Production profile: never credit a top-up without a verified provider callback.
+    allow-simulated-top-up: ${ALLOW_SIMULATED_TOP_UP:false}

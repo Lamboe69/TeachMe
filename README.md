@@ -52,7 +52,7 @@ All variables live in `.env` (see `.env.example`).
 | `VITE_API_BASE_URL`             | `http://localhost:8080` | Base URL of the Spring Boot API, no trailing slash                      |
 | `VITE_WS_BASE_URL`              | derived from API URL    | Optional WebSocket base URL (`ws://` / `wss://`)                        |
 | `VITE_API_TIMEOUT`              | `20000`                 | Request timeout in milliseconds                                         |
-| `VITE_AUTH_MODE`                | `cookie`                | `cookie` (HttpOnly cookie) or `bearer` (token in the login response)    |
+| `VITE_AUTH_MODE`                | `bearer`                | `bearer` (token in the login response) or `cookie` (future backend)     |
 | `VITE_DEMO_MODE`                | `true`                  | Run against the in-browser mock services instead of the real API         |
 | `VITE_PASSWORD_RESET_ENABLED`   | `false`                 | Enable the reset-request flow **once the backend implements it**        |
 
@@ -64,21 +64,25 @@ All variables live in `.env` (see `.env.example`).
 
 ## Authentication
 
-Two strategies are supported, selected with `VITE_AUTH_MODE`.
+The strategy is selected with `VITE_AUTH_MODE`. The shipped Spring Boot API is
+**stateless bearer auth**, so `bearer` is the default and the only mode that works
+out of the box.
 
-**`cookie` (default, recommended)**
-
-- The backend sets an `HttpOnly`, `Secure`, `SameSite` cookie.
-- The client never reads the cookie; it only sends credentials with every request
-  (`withCredentials`) and re-establishes the session with `GET /api/auth/me` on load.
-- Requires the API to allow the frontend origin with `Access-Control-Allow-Credentials`.
-
-**`bearer`**
+**`bearer` (default)**
 
 - The backend returns a token in the login response body.
 - The token is kept in memory and mirrored to `sessionStorage` (tab-scoped) so a refresh
   keeps the user signed in.
 - Passwords and long-lived secrets are never written to `localStorage`.
+
+**`cookie` (future backend only)**
+
+- For a backend that sets an `HttpOnly`, `Secure`, `SameSite` cookie.
+- The client never reads the cookie; it only sends credentials with every request
+  (`withCredentials`) and re-establishes the session with `GET /api/auth/me` on load.
+- Requires the API to allow the frontend origin with `Access-Control-Allow-Credentials`.
+- Do **not** enable this until the backend actually issues cookies; otherwise every
+  authenticated request returns `401`.
 
 ---
 

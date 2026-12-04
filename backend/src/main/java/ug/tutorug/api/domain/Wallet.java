@@ -8,6 +8,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
 
 /**
@@ -44,6 +45,22 @@ public class Wallet {
 
     @Column(nullable = false)
     private Instant updatedAt = Instant.now();
+
+    /**
+     * Optimistic lock. Every balance mutation bumps this version, so two
+     * concurrent requests that read the same wallet cannot both commit — the
+     * second flush fails instead of silently double-spending.
+     */
+    @Version
+    private long version;
+
+    public long getVersion() {
+        return version;
+    }
+
+    public void setVersion(long version) {
+        this.version = version;
+    }
 
     public String getId() {
         return id;

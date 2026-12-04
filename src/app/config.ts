@@ -40,16 +40,22 @@ export const DEMO_MODE = readBool(env.VITE_DEMO_MODE, true);
 /**
  * Authentication strategy agreed with the backend.
  *
- * - `cookie` (default): the backend sets an HttpOnly, Secure cookie.
- *   The client never reads it; it only sends credentials with every request
- *   and re-establishes the session with `GET /api/auth/me` on load.
- * - `bearer`: the backend returns a token in the login response body. The
- *   token is kept in memory (and mirrored to `sessionStorage`, which is
+ * - `bearer` (default): the backend returns a token in the login response
+ *   body. This is the only strategy the Spring Boot API implements today.
+ *   The token is kept in memory (and mirrored to `sessionStorage`, which is
  *   tab-scoped) so a page refresh keeps the user signed in. Passwords and
  *   long-lived secrets are never written to `localStorage`.
+ * - `cookie`: for a future backend that sets an HttpOnly, Secure cookie. The
+ *   client never reads it; it only sends credentials with every request and
+ *   re-establishes the session with `GET /api/auth/me` on load. Requires the
+ *   API to allow the frontend origin with `Access-Control-Allow-Credentials`.
+ *
+ * Defaults to `bearer` because the shipped backend is stateless bearer auth.
+ * Set `VITE_AUTH_MODE=cookie` only once the backend actually issues cookies.
  */
+const configuredAuthMode = env.VITE_AUTH_MODE?.trim().toLowerCase();
 export const AUTH_MODE: 'cookie' | 'bearer' =
-  env.VITE_AUTH_MODE?.trim().toLowerCase() === 'bearer' ? 'bearer' : 'cookie';
+  configuredAuthMode === 'cookie' ? 'cookie' : 'bearer';
 
 /** Request timeout in milliseconds. */
 export const API_TIMEOUT = Number(readString(env.VITE_API_TIMEOUT, '20000'));

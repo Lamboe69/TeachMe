@@ -10,11 +10,13 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "wallet_transactions")
+@Table(name = "wallet_transactions", uniqueConstraints = @UniqueConstraint(
+        name = "uk_wallet_txn_user_idempotency", columnNames = {"user_id", "idempotency_key"}))
 public class WalletTransaction {
 
     @Id
@@ -46,6 +48,10 @@ public class WalletTransaction {
     private String description;
 
     private String reference;
+
+    /** Optional client-supplied idempotency key; unique per user when present. */
+    @Column(name = "idempotency_key", length = 64)
+    private String idempotencyKey;
 
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
@@ -112,6 +118,14 @@ public class WalletTransaction {
 
     public void setReference(String reference) {
         this.reference = reference;
+    }
+
+    public String getIdempotencyKey() {
+        return idempotencyKey;
+    }
+
+    public void setIdempotencyKey(String idempotencyKey) {
+        this.idempotencyKey = idempotencyKey;
     }
 
     public Instant getCreatedAt() {

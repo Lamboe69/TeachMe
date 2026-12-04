@@ -21,6 +21,7 @@ public class AppProperties {
     private final Jwt jwt = new Jwt();
     private final Cors cors = new Cors();
     private final Seed seed = new Seed();
+    private final Wallet wallet = new Wallet();
 
     public int getPlatformFeePercent() {
         return platformFeePercent;
@@ -48,6 +49,27 @@ public class AppProperties {
 
     public Seed getSeed() {
         return seed;
+    }
+
+    public Wallet getWallet() {
+        return wallet;
+    }
+
+    public static class Wallet {
+        /**
+         * Whether a top-up may credit funds without a verified mobile-money
+         * callback. Enabled for local/demo environments; MUST be false wherever
+         * real money is involved, otherwise any user can mint balance.
+         */
+        private boolean allowSimulatedTopUp = true;
+
+        public boolean isAllowSimulatedTopUp() {
+            return allowSimulatedTopUp;
+        }
+
+        public void setAllowSimulatedTopUp(boolean allowSimulatedTopUp) {
+            this.allowSimulatedTopUp = allowSimulatedTopUp;
+        }
     }
 
     public static class Jwt {
