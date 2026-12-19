@@ -34,8 +34,14 @@ export const WS_BASE_URL = readString(
  * Defaults to `true`: the product runs against sample data until the backend
  * is wired up. Set `VITE_DEMO_MODE=false` (and `VITE_API_BASE_URL`) once the
  * Spring Boot API is live — no component changes are required.
+ *
+ * `__DEMO_MODE__` is injected by Vite's `define` (vite.config.ts) using the
+ * same parsing rules, so the value is a literal at build time and the demo
+ * services are dead-code-eliminated from live builds. The runtime fallback
+ * only applies to tools that do not inject the constant.
  */
-export const DEMO_MODE = readBool(env.VITE_DEMO_MODE, true);
+export const DEMO_MODE: boolean =
+  typeof __DEMO_MODE__ === 'boolean' ? __DEMO_MODE__ : readBool(env.VITE_DEMO_MODE, true);
 
 /**
  * Authentication strategy agreed with the backend.

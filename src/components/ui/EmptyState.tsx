@@ -20,30 +20,48 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center gap-3 rounded-card border border-dashed px-6 py-12 text-center',
+        'flex flex-col items-center justify-center gap-3 px-6 py-12 text-center',
         dark
-          ? 'border-[rgba(21,88,201,0.35)] bg-[rgba(21,88,201,0.06)]'
-          : 'border-ink-300 bg-white',
+          ? 'glass overflow-hidden bg-[radial-gradient(30rem_14rem_at_50%_0%,rgba(21,88,201,0.18),transparent_70%)]'
+          : 'rounded-card border border-dashed border-ink-300 bg-white',
         className,
       )}
     >
-      {icon ? <div className={dark ? 'text-white/25' : 'text-ink-400'}>{icon}</div> : null}
+      {icon ? (
+        dark ? (
+          <div className="relative mb-1">
+            <div
+              className="absolute inset-0 -z-10 scale-150 rounded-full bg-[rgba(95,143,255,0.25)] blur-2xl"
+              aria-hidden="true"
+            />
+            <div className="icon-tile icon-tile-cobalt h-20 w-20 rounded-[1.4rem] [&_svg]:h-9 [&_svg]:w-9">
+              {icon}
+            </div>
+          </div>
+        ) : (
+          <div className="text-ink-400">{icon}</div>
+        )
+      ) : null}
       <div>
-        <p className={cn('text-base font-semibold', dark ? 'text-white' : 'text-ink-800')}>
+        <p
+          className={cn(
+            dark ? 'font-display text-lg font-bold tracking-tight text-white' : 'text-base font-semibold text-ink-800',
+          )}
+        >
           {title}
         </p>
         {description ? (
           <p
             className={cn(
               'mx-auto mt-1 max-w-md text-sm',
-              dark ? 'text-white/50' : 'text-ink-500',
+              dark ? 'text-white/60' : 'text-ink-500',
             )}
           >
             {description}
           </p>
         ) : null}
       </div>
-      {action}
+      {action ? <div className={dark ? 'mt-2' : undefined}>{action}</div> : null}
     </div>
   );
 }

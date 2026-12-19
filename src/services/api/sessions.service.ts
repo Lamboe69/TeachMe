@@ -53,6 +53,12 @@ export async function requestMutualCancel(id: string, cancellationReason?: strin
   return mapSession(nested);
 }
 
+/** Report a problem with a session that has started; the fee is held for admin review. */
+export async function raiseDispute(id: string, reason: string): Promise<Session> {
+  const { data } = await apiClient.post(API_ENDPOINTS.sessions.dispute(id), { reason });
+  return mapSession(data);
+}
+
 /** Messages for a paid session. Only participants can read them. */
 export async function listMessages(sessionId: string): Promise<SessionMessage[]> {
   const { data } = await apiClient.get(API_ENDPOINTS.sessions.messages(sessionId));

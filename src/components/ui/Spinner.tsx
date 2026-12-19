@@ -4,13 +4,13 @@ export function Spinner({ className, label }: { className?: string; label?: stri
   return (
     <span role="status" aria-live="polite" className={cn('inline-flex items-center gap-2', className)}>
       <svg
-        className="h-5 w-5 animate-spin text-brand-700"
+        className="h-5 w-5 animate-spin text-cobalt-400"
         viewBox="0 0 24 24"
         fill="none"
         aria-hidden="true"
       >
         <circle
-          className="opacity-25"
+          className="opacity-20"
           cx="12"
           cy="12"
           r="10"
@@ -18,12 +18,14 @@ export function Spinner({ className, label }: { className?: string; label?: stri
           strokeWidth="4"
         />
         <path
-          className="opacity-75"
-          fill="currentColor"
-          d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+          className="text-volt-400"
+          stroke="currentColor"
+          strokeWidth="4"
+          strokeLinecap="round"
+          d="M12 2a10 10 0 0 1 10 10"
         />
       </svg>
-      {label ? <span className="text-sm text-ink-600">{label}</span> : null}
+      {label ? <span className="text-sm text-white/60">{label}</span> : null}
       <span className="sr-only">Loading</span>
     </span>
   );
@@ -32,9 +34,11 @@ export function Spinner({ className, label }: { className?: string; label?: stri
 /** Full-page / section loading state. */
 export function LoadingState({ label = 'Loading…' }: { label?: string }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 py-14 text-center">
-      <Spinner />
-      <p className="text-sm text-ink-500">{label}</p>
+    <div className="flex flex-col items-center justify-center gap-4 py-14 text-center">
+      <span className="glass grid h-14 w-14 place-items-center rounded-2xl">
+        <Spinner />
+      </span>
+      <p className="text-sm font-medium text-white/60">{label}</p>
     </div>
   );
 }
@@ -50,8 +54,8 @@ export function Skeleton({
   return (
     <div
       className={cn(
-        'animate-pulse rounded-lg',
-        theme === 'dark' ? 'bg-[rgba(21,88,201,0.22)]' : 'bg-ink-200/70',
+        'rounded-lg',
+        theme === 'dark' ? 'shimmer bg-white/[0.04]' : 'animate-pulse bg-ink-200/70',
         className,
       )}
       aria-hidden="true"
@@ -62,8 +66,10 @@ export function Skeleton({
 /** Full-screen loader used while a page chunk is being downloaded. */
 export function PageLoader() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-ink-50">
-      <Spinner className="h-8 w-8" />
+    <div className="app-ambient flex min-h-screen items-center justify-center">
+      <span className="glass grid h-16 w-16 place-items-center rounded-2xl">
+        <Spinner />
+      </span>
       <span className="sr-only">Loading the page…</span>
     </div>
   );

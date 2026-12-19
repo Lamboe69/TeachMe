@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link } from 'react-router-dom';
-import { LifeBuoy, MailCheck, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, KeyRound, LifeBuoy, MailCheck, ShieldAlert } from 'lucide-react';
 import { LogoMark } from '@/components/layout/Logo';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Form';
@@ -52,36 +52,34 @@ export function ForgotPasswordPage() {
   });
 
   return (
-    <div className="relative min-h-screen overflow-hidden" style={{ background: '#030407' }}>
-      <div className="absolute inset-0">
+    <div className="app-ambient relative min-h-screen overflow-hidden">
+      <div className="pointer-events-none absolute inset-0" aria-hidden="true">
         <img
           src={asset('/img/library-study.jpg')}
           alt=""
-          aria-hidden="true"
-          className="h-full w-full object-cover opacity-10"
+          width={933}
+          height={1400}
+          decoding="async"
+          className="h-full w-full object-cover opacity-[0.12] [mask-image:radial-gradient(ellipse_at_50%_20%,black,transparent_75%)]"
         />
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(135deg, rgba(3,4,7,0.95) 0%, rgba(3,4,7,0.85) 50%, rgba(21,88,201,0.5) 100%)',
-          }}
-        />
+        <div className="absolute left-1/2 top-24 h-80 w-80 -translate-x-1/2 rounded-full bg-[rgba(21,88,201,0.35)] blur-[110px]" />
       </div>
       <div className="relative flex min-h-screen items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md">
+        <div className="animate-rise w-full max-w-md">
           <div className="mb-8 text-center">
-            <Link to="/" className="mb-6 inline-flex items-center gap-3">
-              <LogoMark className="h-14 w-14" />
+            <Link to="/" className="inline-flex items-center gap-3 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-volt-400">
+              <LogoMark className="h-12 w-12" />
               <span className="font-display text-2xl font-extrabold tracking-tight text-white">TutorUG</span>
             </Link>
-            <h1 className="mt-6 text-3xl font-black tracking-tight text-white">Reset your password</h1>
-            <p className="mt-2 text-white/60">Enter the email address you registered with</p>
           </div>
-          <div
-            className="rounded-3xl p-6 sm:p-8"
-            style={{ background: 'rgba(21,88,201,0.08)', border: '1px solid rgba(21,88,201,0.3)' }}
-          >
+          <div className="glass-strong ring-gradient rounded-[1.75rem] p-6 sm:p-8">
+            <div className="mb-6 flex flex-col items-center text-center">
+              <span className="icon-tile icon-tile-cobalt h-14 w-14 rounded-2xl">
+                <KeyRound className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <h1 className="mt-4 font-display text-3xl font-extrabold tracking-tight text-white">Reset your password</h1>
+              <p className="mt-2 text-sm text-white/60">Enter the email address you registered with</p>
+            </div>
             {PASSWORD_RESET_ENABLED ? (
               <form onSubmit={onSubmit} noValidate className="space-y-5">
                 {submitError ? (
@@ -119,37 +117,45 @@ export function ForgotPasswordPage() {
                   an email is on its way.
                 </Alert>
 
-                <div className="rounded-xl border border-[rgba(21,88,201,0.3)] bg-[rgba(21,88,201,0.06)] p-4">
-                  <p className="flex items-center gap-2 text-sm font-semibold text-white">
-                    <LifeBuoy className="h-4 w-4 text-[#D4FF24]" aria-hidden="true" />
+                <div className="rounded-2xl border border-white/[0.08] bg-black/20 p-5">
+                  <p className="flex items-center gap-2.5 text-sm font-bold text-white">
+                    <LifeBuoy className="h-4 w-4 text-volt-400" aria-hidden="true" />
                     How to recover access right now
                   </p>
-                  <ul className="mt-3 space-y-2 text-sm text-white/60">
-                    <li className="flex gap-2">
-                      <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-white/40" aria-hidden="true" />
-                      Contact support at{' '}
-                      <a href="mailto:support@tutorug.ug" className="font-medium text-[#D4FF24] underline">
-                        support@tutorug.ug
-                      </a>{' '}
-                      with your full name and the email you registered with.
+                  <ol className="mt-4 space-y-4 text-sm leading-relaxed text-white/65">
+                    <li className="flex gap-3">
+                      <span className="icon-tile icon-tile-volt h-8 w-8 rounded-lg">
+                        <MailCheck className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 pt-1">
+                        Contact support at{' '}
+                        <a href="mailto:support@tutorug.ug" className="font-semibold text-volt-400 underline underline-offset-2 hover:text-volt-300">
+                          support@tutorug.ug
+                        </a>{' '}
+                        with your full name and the email you registered with.
+                      </span>
                     </li>
-                    <li className="flex gap-2">
-                      <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-white/40" aria-hidden="true" />
-                      If you are a tutor with an existing session, your coordinator can verify your
-                      identity and reset the password for you.
+                    <li className="flex gap-3">
+                      <span className="icon-tile icon-tile-cobalt h-8 w-8 rounded-lg">
+                        <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 pt-1">
+                        If you are a tutor with an existing session, your coordinator can verify your
+                        identity and reset the password for you.
+                      </span>
                     </li>
-                  </ul>
+                  </ol>
                 </div>
 
-                <ButtonLink to="/login" variant="outline" fullWidth>
+                <ButtonLink to="/login" variant="outline" fullWidth leftIcon={ArrowLeft}>
                   Back to log in
                 </ButtonLink>
               </div>
             )}
           </div>
-          <p className="mt-6 text-center text-sm text-white/50">
+          <p className="mt-6 text-center text-sm text-white/60">
             Remembered it?{' '}
-            <Link to="/login" className="font-bold text-[#D4FF24] hover:underline">
+            <Link to="/login" className="font-bold text-volt-400 hover:text-volt-300 hover:underline">
               Back to log in
             </Link>
           </p>

@@ -16,7 +16,8 @@ import { useToast } from '@/context/ToastContext';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Logo } from '@/components/layout/Logo';
 import { cn } from '@/utils/cn';
-import { getInitials } from '@/utils/format';
+import { Avatar } from '@/components/ui/Avatar';
+import { homePathFor } from '@/utils/rolePaths';
 
 interface NavItem {
   to: string;
@@ -98,24 +99,25 @@ export function Header() {
     }
   };
 
-  const dashboardPath = isAdmin ? '/admin' : isTutor ? '/tutor/dashboard' : '/student/dashboard';
+  const dashboardPath = homePathFor(user?.role);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[rgba(21,88,201,0.3)] bg-[#030407]/95 backdrop-blur supports-[backdrop-filter]:bg-[#030407]/85">
+    <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#05070d]/90 shadow-[0_12px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-xl supports-[backdrop-filter]:bg-[#05070d]/75">
+      <div className="divider-glow pointer-events-none absolute inset-x-0 bottom-0" aria-hidden="true" />
       <div className="container-page flex h-16 items-center justify-between gap-4">
         <Logo />
 
-        <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+        <nav aria-label="Main" className="hidden items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.03] p-1 md:flex">
           {navItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
               className={({ isActive }) =>
                 cn(
-                  'rounded-lg px-3 py-2 text-sm font-medium transition',
+                  'rounded-full px-4 py-1.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-volt-400',
                   isActive
-                    ? 'bg-[rgba(212,255,36,0.12)] text-[#D4FF24]'
-                    : 'text-white/70 hover:bg-white/5 hover:text-white',
+                    ? 'bg-volt-400 text-night-950 shadow-[0_8px_22px_-10px_rgba(212,255,36,0.7)]'
+                    : 'text-white/70 hover:bg-white/[0.06] hover:text-white',
                 )
               }
             >
@@ -132,11 +134,9 @@ export function Header() {
                 onClick={() => setMenuOpen((open) => !open)}
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
-                className="flex items-center gap-2 rounded-xl border border-[rgba(21,88,201,0.4)] py-1.5 pl-1.5 pr-3 text-sm font-semibold text-white/80 transition hover:bg-white/5"
+                className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] py-1 pl-1 pr-3 text-sm font-semibold text-white/85 transition hover:border-cobalt-400/50 hover:bg-[rgba(21,88,201,0.18)] focus-visible:outline-2 focus-visible:outline-volt-400"
               >
-                <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#1558C9] text-xs font-bold text-white">
-                  {getInitials(user?.fullName)}
-                </span>
+                <Avatar name={user?.fullName ?? ''} size="sm" className="!h-8 !w-8" />
                 <span className="max-w-[9rem] truncate">{user?.fullName}</span>
                 <ChevronDown className="h-4 w-4 text-white/40" aria-hidden="true" />
               </button>
@@ -144,19 +144,22 @@ export function Header() {
               {menuOpen ? (
                 <div
                   role="menu"
-                  className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-xl border border-[rgba(21,88,201,0.35)] bg-[#0d1526] py-1 shadow-xl"
+                  className="glass-strong absolute right-0 z-50 mt-2 w-64 overflow-hidden !rounded-2xl py-1.5 !bg-[#0b1224]/95"
                 >
-                  <div className="border-b border-[rgba(21,88,201,0.25)] px-4 py-3">
+                  <div className="mb-1 flex items-center gap-3 border-b border-white/[0.08] px-4 py-3">
+                    <Avatar name={user?.fullName ?? ''} size="md" />
+                    <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-white">{user?.fullName}</p>
                     <p className="truncate text-xs text-white/50">{user?.email}</p>
                     <p className="mt-1 inline-flex rounded-full bg-[rgba(212,255,36,0.15)] px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#D4FF24]">
                       {user?.role === 'TUTOR' ? 'Tutor' : 'Student'}
                     </p>
+                    </div>
                   </div>
                   <Link
                     role="menuitem"
                     to={dashboardPath}
-                    className="flex items-center gap-2 px-4 py-2 text-sm text-white/70 transition hover:bg-white/5 hover:text-white"
+                    className="mx-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-white/75 transition hover:bg-white/[0.06] hover:text-white"
                   >
                     <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
                     Dashboard
@@ -164,7 +167,7 @@ export function Header() {
                   <Link
                     role="menuitem"
                     to={isTutor ? '/tutor/sessions' : '/sessions'}
-                    className="flex items-center gap-2 px-4 py-2 text-sm text-white/70 transition hover:bg-white/5 hover:text-white"
+                    className="mx-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-white/75 transition hover:bg-white/[0.06] hover:text-white"
                   >
                     <CalendarDays className="h-4 w-4" aria-hidden="true" />
                     Sessions
@@ -172,7 +175,7 @@ export function Header() {
                   <Link
                     role="menuitem"
                     to="/wallet"
-                    className="flex items-center gap-2 px-4 py-2 text-sm text-white/70 transition hover:bg-white/5 hover:text-white"
+                    className="mx-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-white/75 transition hover:bg-white/[0.06] hover:text-white"
                   >
                     <Wallet className="h-4 w-4" aria-hidden="true" />
                     Wallet
@@ -181,7 +184,7 @@ export function Header() {
                     <Link
                       role="menuitem"
                       to="/student/profile"
-                      className="flex items-center gap-2 px-4 py-2 text-sm text-white/70 transition hover:bg-white/5 hover:text-white"
+                      className="mx-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-white/75 transition hover:bg-white/[0.06] hover:text-white"
                     >
                       <UserCircle className="h-4 w-4" aria-hidden="true" />
                       My profile
@@ -191,7 +194,7 @@ export function Header() {
                     role="menuitem"
                     type="button"
                     onClick={handleLogout}
-                    className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-red-300 transition hover:bg-red-500/10"
+                    className="mx-1.5 mt-1 flex w-[calc(100%-0.75rem)] items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-rose-300 transition hover:bg-rose-500/10"
                   >
                     <LogOut className="h-4 w-4" aria-hidden="true" />
                     Log out
@@ -228,7 +231,7 @@ export function Header() {
       </div>
 
       {mobileOpen ? (
-        <div id="mobile-navigation" className="border-t border-[rgba(21,88,201,0.3)] bg-[#030407] md:hidden">
+        <div id="mobile-navigation" className="border-t border-white/[0.07] bg-[#05070d]/95 backdrop-blur-xl md:hidden">
           <nav aria-label="Mobile" className="container-page flex flex-col gap-1 py-4">
             {navItems.map((item) => (
               <NavLink
@@ -248,7 +251,7 @@ export function Header() {
               </NavLink>
             ))}
 
-            <div className="my-2 h-px bg-[rgba(21,88,201,0.3)]" />
+            <div className="divider-glow my-2" />
 
             {isAuthenticated ? (
               <>

@@ -2,7 +2,7 @@ import { throwAppError } from '@/utils/apiError';
 import { availabilityForDay, weekdayForDate } from '@/utils/availability';
 import type { CreateSessionRequest, UpdateSessionStatusRequest } from '@/types/api';
 import type { CancelPreview, Session, SessionStatus } from '@/types';
-import { findTutorById, findUserById, getDb, makeSession, saveDb, toSafeUser } from './db';
+import { findTutorById, findUserById, getDb, isUserSuspended, makeSession, saveDb, toSafeUser } from './db';
 import { holdSessionFunds, refundSessionFunds, releaseSessionEarnings, lookupWallet, cancelWithPenalty } from './wallet.service';
 export { createChatTicket, listMessages, sendMessage } from './messages.service';
 
@@ -57,7 +57,7 @@ export async function create(payload: CreateSessionRequest): Promise<Session> {
     throwAppError(401, 'Your session has expired. Please sign in again.');
   }
   const tutor = findTutorById(payload.tutorId);
-  if (!tutor) {
+  if (!tutor || !tutor.verified || isUserSuspended(tutor.id)) {
     throwAppError(404, 'We could not find that tutor.');
   }
   if (tutor.id === student.id) {
@@ -278,6 +278,33 @@ export async function requestMutualCancel(id: string, cancellationReason?: strin
     session.mutualCancelRequestedBy = userId;
     session.updatedAt = now;
   }
+  saveDb();
+  return session;
+}
+
+/** Report a problem with a session that has started; the fee stays held for admin review. */
+export async function raiseDispute(id: string, reason: string): Promise<Session> {
+  await delay(400);
+  const userId = currentUserId();
+  const db = getDb();
+  const session = db.sessions.find((s) => s.id === id);
+  if (!session) throwAppError(404, 'We could not find that session.');
+  if (!participantIds(session).includes(userId))
+    throwAppError(403, 'You do not have permission to view this session.');
+  if (session.status === 'DISPUTED') throwAppError(409, 'This session is already under review.');
+  if (session.status !== 'ACCEPTED')
+    throwAppError(409, 'Only an accepted session that has not been settled can be disputed.');
+  if (new Date(session.scheduledAt).getTime() > Date.now())
+    throwAppError(400, 'You can report a problem once the session start time has passed.');
+  const text = reason.trim();
+  if (text.length < 10) throwAppError(400, 'Tell us what went wrong (at least 10 characters).');
+
+  const now = new Date().toISOString();
+  session.status = 'DISPUTED';
+  session.disputedBy = userId;
+  session.disputedAt = now;
+  session.disputeReason = text.slice(0, 1000);
+  session.updatedAt = now;
   saveDb();
   return session;
 }

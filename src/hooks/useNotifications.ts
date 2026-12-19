@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Bell, CheckCircle2, Clock, Star, XCircle } from 'lucide-react';
-import type { Session } from '@/types';
+import { Bell, CheckCircle2, Clock, MessageSquare, Star, XCircle } from 'lucide-react';
+import type { Review, Session } from '@/types';
 
 export type NotificationTone = 'volt' | 'cobalt' | 'danger';
 
@@ -14,7 +14,12 @@ export interface AppNotification {
   tone: NotificationTone;
 }
 
-const LAST_SEEN_KEY = 'tutorug.notifications.lastSeen';
+const LAST_SEEN_PREFIX = 'tutorug.notifications.lastSeen';
+
+/** Read-state is stored per account so a shared browser never mixes users. */
+function lastSeenKey(userId: string | null | undefined): string {
+  return userId ? `${LAST_SEEN_PREFIX}.${userId}` : LAST_SEEN_PREFIX;
+}
 
 const TONE_COLOR: Record<NotificationTone, string> = {
   volt: '#D4FF24',
@@ -38,9 +43,26 @@ const HOUR = 3_600_000;
 export function buildNotifications(
   sessions: Session[],
   isTutor: boolean,
+  recentReviews: Review[] = [],
 ): AppNotification[] {
   const items: AppNotification[] = [];
   const now = Date.now();
+
+  // Tutor: new review received
+  if (isTutor) {
+    recentReviews.forEach((review) => {
+      const at = new Date(review.createdAt ?? 0).getTime();
+      items.push({
+        id: `review-received-${review.id}`,
+        title: 'New review',
+        body: `${review.studentName ?? 'A student'} gave you ${review.rating}★ — ${review.comment.slice(0, 60)}${review.comment.length > 60 ? '…' : ''}`,
+        to: `/tutor/dashboard`,
+        at: Number.isFinite(at) ? at : now,
+        icon: MessageSquare,
+        tone: 'volt',
+      });
+    });
+  }
 
   sessions.forEach((session) => {
     const at = new Date(session.updatedAt ?? session.scheduledAt).getTime();
@@ -132,18 +154,26 @@ export function buildNotifications(
   return items.sort((a, b) => b.at - a.at).slice(0, 8);
 }
 
-export function useNotifications(sessions: Session[], isTutor: boolean) {
+const NO_REVIEWS: Review[] = [];
+
+export function useNotifications(
+  sessions: Session[],
+  isTutor: boolean,
+  recentReviews: Review[] = NO_REVIEWS,
+  userId?: string | null,
+) {
+  const storageKey = lastSeenKey(userId);
   const [lastSeen, setLastSeen] = useState(() => {
     try {
-      return Number(window.localStorage.getItem(LAST_SEEN_KEY)) || 0;
+      return Number(window.localStorage.getItem(storageKey)) || 0;
     } catch {
       return 0;
     }
   });
 
   const notifications = useMemo(
-    () => buildNotifications(sessions, isTutor),
-    [sessions, isTutor],
+    () => buildNotifications(sessions, isTutor, recentReviews),
+    [sessions, isTutor, recentReviews],
   );
 
   const unread = useMemo(
@@ -154,12 +184,12 @@ export function useNotifications(sessions: Session[], isTutor: boolean) {
   const markAllRead = useCallback(() => {
     const now = Date.now();
     try {
-      window.localStorage.setItem(LAST_SEEN_KEY, String(now));
+      window.localStorage.setItem(storageKey, String(now));
     } catch {
       /* ignore */
     }
     setLastSeen(now);
-  }, []);
+  }, [storageKey]);
 
   return { notifications, unread, markAllRead };
 }

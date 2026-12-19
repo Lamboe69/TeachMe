@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import ug.tutorug.api.domain.AvailabilitySlot;
 import ug.tutorug.api.domain.TutorProfile;
 import ug.tutorug.api.domain.User;
+import ug.tutorug.api.error.ApiException;
 import ug.tutorug.api.domain.UserRole;
 import ug.tutorug.api.dto.request.UpdateProfileRequest;
 import ug.tutorug.api.dto.response.UserResponse;
@@ -73,7 +74,12 @@ public class UserService {
                     .forEach(profile.getSubjects()::add);
         }
         if (request.hourlyRate() != null) {
-            profile.setHourlyRate(Math.max(0, Math.round(request.hourlyRate())));
+            long rate = request.hourlyRate();
+            if (rate < 1_000 || rate > 1_000_000) {
+                throw ApiException.badRequest("Set an hourly rate between UGX 1,000 and UGX 1,000,000.",
+                        "hourlyRate", "Set an hourly rate between UGX 1,000 and UGX 1,000,000.");
+            }
+            profile.setHourlyRate(rate);
         }
         if (request.location() != null) {
             profile.setLocation(blankToNull(request.location()));

@@ -11,7 +11,7 @@ export function LogoMark({ className }: { className?: string }) {
         className,
       )}
     >
-      <img src={asset('/img/logo.jpeg')} alt="" className="h-full w-full object-cover" />
+      <img src={asset('/img/logo.jpeg')} alt="" width={256} height={256} decoding="async" className="h-full w-full object-cover" />
     </span>
   );
 }

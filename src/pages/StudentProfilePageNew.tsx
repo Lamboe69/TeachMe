@@ -1,6 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, CheckCircle2, FileText, LogOut, Mail, Phone, Save, ShieldCheck, User, Users } from 'lucide-react';
+import {
+  BookOpen, CalendarDays, CheckCircle2, ChevronRight, EyeOff, FileText, GraduationCap, KeyRound, Lock, LogOut,
+  Mail, PencilLine, Phone, Save, ShieldCheck, User, UserPen, Users,
+} from 'lucide-react';
+import { Avatar } from '@/components/ui/Avatar';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -10,16 +14,7 @@ import { toAppError } from '@/utils/apiError';
 import { formatDate } from '@/utils/format';
 import type { Session } from '@/types';
 
-const inputClass = 'h-12 w-full rounded-xl px-4 text-sm font-medium text-white placeholder-white/25 outline-none transition focus:ring-2 focus:ring-[#1558C9]';
-const inputStyle = { background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(21,88,201,0.4)' };
-const cardStyle = { background: 'rgba(21,88,201,0.08)', border: '1px solid rgba(21,88,201,0.25)' };
 const BIO_LIMIT = 280;
-
-function initials(name: string | undefined): string {
-  if (!name) return '?';
-  const parts = name.trim().split(/\s+/);
-  return parts.length >= 2 ? (parts[0][0] + parts[1][0]).toUpperCase() : name.slice(0, 2).toUpperCase();
-}
 
 export function StudentProfilePageNew() {
   const { user, setUser, logout } = useAuth();
@@ -68,144 +63,139 @@ export function StudentProfilePageNew() {
     }
   };
 
+  const statItems = [
+    { label: 'Sessions', value: stats.total, icon: BookOpen, tint: 'icon-tile-cobalt' },
+    { label: 'Completed', value: stats.completed, icon: CheckCircle2, tint: 'icon-tile-emerald' },
+    { label: 'Tutors', value: stats.tutors, icon: Users, tint: 'icon-tile-violet' },
+  ];
+
   return (
     <AppShell title="Profile">
-      <div className="mb-8">
-        <p className="mb-1 text-sm font-semibold" style={{ color: '#D4FF24' }}>Account</p>
-        <h2 className="text-3xl font-black tracking-tight text-white sm:text-4xl">My profile</h2>
-        <p className="mt-2 text-white/55">Keep your contact details up to date so tutors can reach you</p>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Left — summary */}
-        <div className="space-y-5">
-          <div className="rounded-2xl p-8 text-center" style={cardStyle}>
-            <div className="mx-auto grid h-24 w-24 place-items-center rounded-full text-3xl font-black" style={{ background: '#1558C9', color: '#D4FF24' }}>
-              {initials(user?.fullName)}
+      <div className="space-y-6">
+        {/* ── Profile header ───────────────────────────────────── */}
+        <section className="hero-panel p-6 sm:p-8" aria-labelledby="profile-heading">
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex min-w-0 flex-col items-center gap-5 text-center sm:flex-row sm:text-left">
+              <div className="relative shrink-0">
+                <Avatar name={user?.fullName ?? '?'} src={user?.avatarUrl} size="xl" className="ring-4" />
+                <span className="absolute bottom-1 right-1 h-5 w-5 rounded-full border-4 border-cobalt-700 bg-emerald-400" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <p className="eyebrow justify-center sm:justify-start">Account</p>
+                <h2 id="profile-heading" className="mt-2 font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">My profile</h2>
+                <p className="mt-1 break-words text-lg font-semibold text-white/90">{user?.fullName}</p>
+                <p className="mt-1 text-sm text-white/70">Keep your contact details up to date so tutors can reach you</p>
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-volt-400 px-3 py-1 text-xs font-bold text-night-950">
+                    <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" /> Student
+                  </span>
+                  <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs text-white/80">
+                    <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{user?.email}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs text-white/80">
+                    <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" /> Member since {formatDate(user?.createdAt)}
+                  </span>
+                </div>
+              </div>
             </div>
-            <h3 className="mt-4 text-lg font-bold text-white">{user?.fullName}</h3>
-            <p className="mt-1 text-sm text-white/50">{user?.email}</p>
-            <div className="mt-4 inline-flex items-center gap-2 rounded-full px-4 py-1.5" style={{ background: 'rgba(212,255,36,0.12)', border: '1px solid rgba(212,255,36,0.25)' }}>
-              <span className="text-sm font-bold" style={{ color: '#D4FF24' }}>Student</span>
-            </div>
-            <p className="mt-4 text-xs text-white/35">Member since {formatDate(user?.createdAt)}</p>
+
+            <dl className="grid grid-cols-3 gap-2 sm:gap-3 lg:w-[26rem]">
+              {statItems.map((stat) => (
+                <div key={stat.label} className="min-w-0 rounded-2xl border border-white/15 bg-night-950/35 p-3 text-center backdrop-blur sm:p-4">
+                  <span className={`icon-tile ${stat.tint} mx-auto h-9 w-9 rounded-xl`}>
+                    <stat.icon className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <dd className="num mt-2 font-display text-2xl font-extrabold text-white">
+                    {sessionsState.loading ? '—' : stat.value}
+                  </dd>
+                  <dt className="text-xs text-white/65">{stat.label}</dt>
+                </div>
+              ))}
+            </dl>
           </div>
+        </section>
 
-          {/* Stats */}
-          <div className="grid grid-cols-3 gap-3">
-            {[
-              { label: 'Sessions', value: stats.total, icon: BookOpen },
-              { label: 'Completed', value: stats.completed, icon: CheckCircle2 },
-              { label: 'Tutors', value: stats.tutors, icon: Users },
-            ].map((stat) => (
-              <div key={stat.label} className="rounded-2xl p-4 text-center" style={cardStyle}>
-                <stat.icon className="mx-auto h-5 w-5" style={{ color: '#D4FF24' }} />
-                <p className="mt-2 text-xl font-black text-white">
-                  {sessionsState.loading ? '—' : stat.value}
-                </p>
-                <p className="text-xs text-white/40">{stat.label}</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="rounded-2xl p-5" style={{ background: 'rgba(212,255,36,0.06)', border: '1px solid rgba(212,255,36,0.2)' }}>
-            <p className="font-bold text-sm" style={{ color: '#D4FF24' }}>Privacy note</p>
-            <p className="mt-2 text-xs text-white/50">
-              Tutors see your name and booking message. Your email is never shown to other learners.
-            </p>
-          </div>
-
-          {/* Security */}
-          <div className="rounded-2xl p-5" style={cardStyle}>
-            <p className="mb-3 flex items-center gap-2 text-xs font-semibold text-white/50">
-              <ShieldCheck className="h-4 w-4" /> Security
-            </p>
-            <div className="space-y-2">
-              <Link
-                to="/forgot-password"
-                className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/10"
-                style={{ border: '1px solid rgba(21,88,201,0.4)' }}
-              >
-                Change password
-              </Link>
-              <button
-                type="button"
-                onClick={logout}
-                className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition hover:bg-white/10"
-                style={{ border: '1px solid rgba(255,60,60,0.35)', color: '#ff8080' }}
-              >
-                <LogOut className="h-4 w-4" /> Log out
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Right — form */}
-        <div className="lg:col-span-2">
-          <div className="rounded-2xl overflow-hidden" style={cardStyle}>
-            <div className="flex items-center justify-between px-6 py-5" style={{ borderBottom: '1px solid rgba(21,88,201,0.2)' }}>
-              <div>
-                <h3 className="text-lg font-bold text-white">Edit your details</h3>
-                <p className="mt-1 text-sm text-white/50">Update your personal information</p>
-              </div>
-              {dirty && (
-                <span className="rounded-full px-3 py-1 text-xs font-bold" style={{ background: 'rgba(212,255,36,0.12)', color: '#D4FF24' }}>
-                  Unsaved changes
-                </span>
-              )}
-            </div>
-            <form onSubmit={handleSave} className="p-6 space-y-5">
-              <div>
-                <label htmlFor="profile-name" className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-white/80">
-                  <User className="h-4 w-4" /> Full name *
-                </label>
-                <input
-                  id="profile-name"
-                  type="text"
-                  value={formData.fullName}
-                  onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                  className={inputClass}
-                  style={inputStyle}
-                  required
-                />
+        <div className="grid gap-6 lg:grid-cols-3">
+          {/* ── Form ───────────────────────────────────────────── */}
+          <div className="min-w-0 lg:col-span-2">
+            <form onSubmit={handleSave} className="glass overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] px-6 py-5">
+                <div className="flex items-center gap-3">
+                  <span className="icon-tile icon-tile-cobalt h-10 w-10 rounded-xl">
+                    <UserPen className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h3 className="font-display text-lg font-bold text-white">Edit your details</h3>
+                    <p className="text-sm text-white/55">Update your personal information</p>
+                  </div>
+                </div>
+                {dirty && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-amber-400/10 px-3 py-1 text-xs font-bold text-amber-200">
+                    <PencilLine className="h-3.5 w-3.5" aria-hidden="true" /> Unsaved changes
+                  </span>
+                )}
               </div>
 
-              <div>
-                <label htmlFor="profile-email" className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-white/80">
-                  <Mail className="h-4 w-4" /> Email address
-                </label>
-                <input
-                  id="profile-email"
-                  type="email"
-                  value={user?.email ?? ''}
-                  disabled
-                  className="h-12 w-full rounded-xl px-4 text-sm text-white/30 outline-none"
-                  style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}
-                />
-                <p className="mt-1 text-xs text-white/30">Your email address cannot be changed</p>
+              <div className="p-6">
+                <p className="eyebrow mb-4">Contact</p>
+                <div className="grid gap-5 md:grid-cols-2">
+                  <div className="md:col-span-2">
+                    <label htmlFor="profile-name" className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-white/85">
+                      <User className="h-4 w-4 text-cobalt-300" aria-hidden="true" /> Full name *
+                    </label>
+                    <input
+                      id="profile-name"
+                      type="text"
+                      value={formData.fullName}
+                      onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                      className="field-dark h-12"
+                      required
+                    />
+                  </div>
+
+                  <div className="min-w-0">
+                    <label htmlFor="profile-email" className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-white/85">
+                      <Mail className="h-4 w-4 text-cobalt-300" aria-hidden="true" /> Email address
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="profile-email"
+                        type="email"
+                        value={user?.email ?? ''}
+                        disabled
+                        className="field-dark h-12 cursor-not-allowed pr-10 text-white/55"
+                      />
+                      <Lock className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" aria-hidden="true" />
+                    </div>
+                    <p className="mt-1.5 text-xs text-white/50">Your email address cannot be changed</p>
+                  </div>
+
+                  <div className="min-w-0">
+                    <label htmlFor="profile-phone" className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-white/85">
+                      <Phone className="h-4 w-4 text-cobalt-300" aria-hidden="true" /> Phone number (optional)
+                    </label>
+                    <input
+                      id="profile-phone"
+                      type="tel"
+                      placeholder="+256 7XX XXX XXX"
+                      value={formData.phone}
+                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                      className="field-dark h-12"
+                    />
+                  </div>
+                </div>
               </div>
 
-              <div>
-                <label htmlFor="profile-phone" className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-white/80">
-                  <Phone className="h-4 w-4" /> Phone number (optional)
-                </label>
-                <input
-                  id="profile-phone"
-                  type="tel"
-                  placeholder="+256 7XX XXX XXX"
-                  value={formData.phone}
-                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  className={inputClass}
-                  style={inputStyle}
-                />
-              </div>
+              <div className="divider-glow mx-6" />
 
-              <div>
+              <div className="p-6">
+                <p className="eyebrow mb-4">About you</p>
                 <div className="mb-1.5 flex items-center justify-between">
-                  <label htmlFor="profile-bio" className="flex items-center gap-2 text-sm font-semibold text-white/80">
-                    <FileText className="h-4 w-4" /> Short bio (optional)
+                  <label htmlFor="profile-bio" className="flex items-center gap-2 text-sm font-semibold text-white/85">
+                    <FileText className="h-4 w-4 text-cobalt-300" aria-hidden="true" /> Short bio (optional)
                   </label>
-                  <span className={`text-xs ${formData.bio.length > BIO_LIMIT ? 'text-[#ff8080]' : 'text-white/30'}`}>
+                  <span className={`num text-xs ${formData.bio.length > BIO_LIMIT ? 'text-rose-300' : 'text-white/50'}`}>
                     {formData.bio.length}/{BIO_LIMIT}
                   </span>
                 </div>
@@ -216,25 +206,77 @@ export function StudentProfilePageNew() {
                   maxLength={BIO_LIMIT}
                   value={formData.bio}
                   onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
-                  className="w-full rounded-xl px-4 py-3 text-sm font-medium text-white placeholder-white/25 outline-none transition focus:ring-2 focus:ring-[#1558C9]"
-                  style={inputStyle}
+                  className="field-dark resize-y"
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-3 pt-4" style={{ borderTop: '1px solid rgba(21,88,201,0.2)' }}>
-                <p className="text-xs text-white/35">{dirty ? 'You have unsaved changes.' : 'All changes saved.'}</p>
+              <div className="flex flex-col gap-3 border-t border-white/[0.07] bg-white/[0.02] px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="flex items-center gap-2 text-xs text-white/55">
+                  {dirty ? (
+                    <PencilLine className="h-3.5 w-3.5 text-amber-200" aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+                  )}
+                  {dirty ? 'You have unsaved changes.' : 'All changes saved.'}
+                </p>
                 <button
                   type="submit"
                   disabled={saving || !dirty}
-                  className="inline-flex items-center gap-2 rounded-xl px-8 py-3 text-sm font-bold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-                  style={{ background: '#D4FF24', color: '#030407' }}
+                  className="btn-sheen inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-volt-300 to-volt-400 px-7 text-sm font-bold text-night-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_10px_28px_-12px_rgba(212,255,36,0.75)] transition hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-volt-400 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none"
                 >
-                  <Save className="h-4 w-4" />
+                  <Save className="h-4 w-4" aria-hidden="true" />
                   {saving ? 'Saving…' : 'Save changes'}
                 </button>
               </div>
             </form>
           </div>
+
+          {/* ── Right rail ─────────────────────────────────────── */}
+          <aside className="min-w-0 space-y-5">
+            <section className="glass p-5">
+              <div className="flex items-start gap-3">
+                <span className="icon-tile icon-tile-volt h-10 w-10 rounded-xl">
+                  <EyeOff className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-white">Privacy note</p>
+                  <p className="mt-1.5 text-sm leading-relaxed text-white/60">
+                    Tutors see your name and booking message. Your email is never shown to other learners.
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            <section className="glass p-5" aria-labelledby="security-heading">
+              <div className="mb-4 flex items-center gap-3">
+                <span className="icon-tile icon-tile-emerald h-10 w-10 rounded-xl">
+                  <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <p id="security-heading" className="text-sm font-bold text-white">Security</p>
+              </div>
+              <div className="space-y-2">
+                <Link
+                  to="/forgot-password"
+                  className="flex h-11 w-full items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 text-sm font-semibold text-white transition hover:border-cobalt-400/60 hover:bg-cobalt-500/15"
+                >
+                  <span className="flex items-center gap-2">
+                    <KeyRound className="h-4 w-4 text-cobalt-300" aria-hidden="true" /> Change password
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-white/40" aria-hidden="true" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="flex h-11 w-full items-center justify-between gap-2 rounded-xl border border-rose-300/25 bg-rose-400/[0.06] px-4 text-sm font-semibold text-rose-200 transition hover:bg-rose-400/15"
+                >
+                  <span className="flex items-center gap-2">
+                    <LogOut className="h-4 w-4" aria-hidden="true" /> Log out
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-rose-200/50" aria-hidden="true" />
+                </button>
+              </div>
+            </section>
+          </aside>
         </div>
       </div>
     </AppShell>

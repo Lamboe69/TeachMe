@@ -4,7 +4,15 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-GITHUB_PAGES=true npm run build
+# CI deploys automatically on every push to main (.github/workflows/ci.yml).
+# This script is a manual fallback; it deploys only committed code.
+if [ -n "$(git status --porcelain)" ]; then
+  echo "Refusing to deploy: you have uncommitted changes. Commit or stash them first." >&2
+  exit 1
+fi
+
+# GitHub Pages hosts the public demo, which runs on in-browser sample data.
+GITHUB_PAGES=true VITE_DEMO_MODE=true npm run build
 cp dist/index.html dist/404.html
 touch dist/.nojekyll
 

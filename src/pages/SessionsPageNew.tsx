@@ -1,17 +1,20 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, CalendarPlus, Clock, Plus, Search } from 'lucide-react';
+import { ArrowDownUp, Calendar, CalendarCheck, CalendarDays, CalendarPlus, ChevronRight, Clock, Plus, Search, SearchX, Zap } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
+import { LoadError } from '@/components/ui/LoadError';
 import { useAuth } from '@/context/AuthContext';
 import { useAsyncData } from '@/hooks/useAsyncData';
 import { services } from '@/services';
 import { sessionIcsFilename, sessionIcsHref } from '@/utils/calendar';
 import { formatRelative } from '@/utils/format';
 import { isUpcoming, SESSION_STATUS_META } from '@/utils/sessionPermissions';
-import { Skeleton } from '@/components/ui/Spinner';
+import { Avatar } from '@/components/ui/Avatar';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { SessionDateBlock } from '@/components/session/SessionCard';
+import { SessionStatusBadge } from '@/components/session/SessionStatusBadge';
 import type { Session, SessionStatus } from '@/types';
 
-const VOLT = '#D4FF24';
 const TABS = [
   { id: 'ALL', label: 'All' },
   { id: 'REQUESTED', label: 'Requested' },
@@ -19,6 +22,7 @@ const TABS = [
   { id: 'COMPLETED', label: 'Completed' },
   { id: 'CANCELLED', label: 'Cancelled' },
   { id: 'REJECTED', label: 'Rejected' },
+  { id: 'DISPUTED', label: 'Under review' },
 ];
 
 const SORTS = [
@@ -27,26 +31,18 @@ const SORTS = [
   { value: 'oldest', label: 'Oldest first' },
 ];
 
-const STATUS_STYLE: Record<string, { bg: string; color: string; border: string }> = {
-  accepted:  { bg: 'rgba(21,88,201,0.18)',   color: '#7eb3ff',  border: '#1558C9' },
-  pending:   { bg: 'rgba(212,255,36,0.12)',  color: '#D4FF24',  border: '#D4FF24' },
-  completed: { bg: 'rgba(212,255,36,0.12)',  color: '#D4FF24',  border: '#D4FF24' },
-  cancelled: { bg: 'rgba(255,60,60,0.12)',   color: '#ff8080',  border: '#ef4444' },
-  neutral:   { bg: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.4)', border: 'rgba(255,255,255,0.15)' },
-  unknown:   { bg: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.4)', border: 'rgba(255,255,255,0.15)' },
+/** Left accent bar per status tone (colour is backed up by the icon + label badge). */
+const ACCENT: Record<string, string> = {
+  accepted: 'bg-cobalt-400',
+  pending: 'bg-amber-300',
+  completed: 'bg-emerald-300',
+  cancelled: 'bg-rose-300',
+  neutral: 'bg-white/20',
 };
 
-const HINT_STYLE: Record<'volt' | 'cobalt', { bg: string; color: string }> = {
-  volt:   { bg: 'rgba(212,255,36,0.12)', color: VOLT },
-  cobalt: { bg: 'rgba(21,88,201,0.18)',  color: '#7eb3ff' },
-};
-
-const AVATAR_COLORS = ['#1558C9', '#7c3aed', '#0891b2', '#b45309', '#be185d'];
-const cardStyle = { background: 'rgba(21,88,201,0.08)', border: '1px solid rgba(21,88,201,0.25)' };
-const selectStyle = {
-  background: 'rgba(255,255,255,0.05)',
-  border: '1px solid rgba(21,88,201,0.4)',
-  colorScheme: 'dark' as const,
+const HINT_STYLE: Record<'volt' | 'cobalt', string> = {
+  volt: 'border-volt-400/35 bg-volt-400/10 text-volt-300',
+  cobalt: 'border-cobalt-400/35 bg-cobalt-500/15 text-cobalt-200',
 };
 
 function timeOf(session: Session): number {
@@ -55,15 +51,6 @@ function timeOf(session: Session): number {
 
 function counterpartOf(session: Session, userId: string | undefined) {
   return session.student.id === userId ? session.tutor : session.student;
-}
-
-function avatarBg(name: string) {
-  return AVATAR_COLORS[(name.charCodeAt(0) ?? 0) % AVATAR_COLORS.length];
-}
-
-function rowInitials(name: string) {
-  const parts = name.trim().split(/\s+/);
-  return parts.length >= 2 ? (parts[0][0] + parts[1][0]).toUpperCase() : name.slice(0, 2).toUpperCase();
 }
 
 /** The one thing the user should do next with this session, if anything. */
@@ -126,207 +113,230 @@ export function SessionsPageNew() {
 
   const searching = searchInput.trim() !== '';
 
+  const upcomingCount = sessions.filter(isUpcoming).length;
+  const needsAction = sessions.filter((s) => nextAction(s, isTutor)?.tone === 'volt').length;
+
   return (
     <AppShell title="Sessions">
-      {/* Header */}
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="mb-1 text-sm font-semibold" style={{ color: VOLT }}>Your sessions</p>
-          <h2 className="text-3xl font-black tracking-tight text-white sm:text-4xl">My sessions</h2>
-          <p className="mt-2 text-white/55">Track and manage all your tutoring sessions in one place</p>
-        </div>
-        <Link
-          to="/tutors"
-          className="inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-bold transition hover:opacity-90 shrink-0"
-          style={{ background: VOLT, color: '#030407' }}
-        >
-          <Plus className="h-4 w-4" />
-          Book a session
-        </Link>
-      </div>
-
-      {/* Search + sort */}
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row">
-        <div className="relative flex-1">
-          <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-white/30" />
-          <input
-            type="search"
-            placeholder="Search by tutor name or course unit…"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            aria-label="Search your sessions"
-            className="h-12 w-full rounded-xl pl-11 pr-4 text-sm font-medium text-white placeholder-white/25 outline-none transition focus:ring-2 focus:ring-[#1558C9]"
-            style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(21,88,201,0.4)' }}
-          />
-        </div>
-        <select
-          aria-label="Sort sessions by"
-          value={sortKey}
-          onChange={(e) => setSortKey(e.target.value)}
-          className="h-12 rounded-xl px-4 text-sm font-semibold text-white outline-none transition focus:ring-2 focus:ring-[#1558C9] sm:w-52"
-          style={selectStyle}
-        >
-          {SORTS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-      </div>
-
-      {/* Tab bar */}
-      <div role="tablist" aria-label="Filter sessions by status" className="mb-6 flex flex-wrap gap-2 rounded-2xl p-2" style={cardStyle}>
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className="flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition"
-            style={activeTab === tab.id
-              ? { background: VOLT, color: '#030407' }
-              : { color: 'rgba(255,255,255,0.5)', background: 'transparent' }
-            }
-          >
-            {tab.label}
-            <span className="rounded-full px-1.5 py-0.5 text-xs" style={activeTab === tab.id
-              ? { background: 'rgba(3,4,7,0.2)', color: '#030407' }
-              : { background: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.4)' }
-            }>
-              {tab.count}
-            </span>
-          </button>
-        ))}
-      </div>
-
-      {sessionsState.loading && !sessionsState.data && (
-        <div className="space-y-2">
-          {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-20 w-full rounded-2xl" />)}
-        </div>
-      )}
-
-      {sessionsState.data && (
-        <>
-          <p aria-live="polite" className="mb-4 text-sm font-semibold text-white/50">
-            {visible.length} session{visible.length !== 1 ? 's' : ''}
-            {activeTab !== 'ALL' ? ` · ${TABS.find((t) => t.id === activeTab)?.label.toLowerCase()}` : ''}
-          </p>
-
-          {visible.length === 0 ? (
-            <div className="rounded-2xl p-12 text-center" style={cardStyle}>
-              <Calendar className="mx-auto h-12 w-12 text-white/20" />
-              {sessions.length === 0 ? (
-                <>
-                  <h3 className="mt-4 text-xl font-bold text-white">No sessions yet</h3>
-                  <p className="mt-2 text-white/50">Browse the tutor directory and request your first session</p>
-                  <Link
-                    to="/tutors"
-                    className="mt-6 inline-flex items-center gap-2 rounded-xl px-8 py-3 text-sm font-bold transition hover:opacity-90"
-                    style={{ background: VOLT, color: '#030407' }}
-                  >
-                    Find a tutor <Plus className="h-4 w-4" />
-                  </Link>
-                </>
-              ) : (
-                <>
-                  <h3 className="mt-4 text-xl font-bold text-white">
-                    {searching ? 'No sessions match your search' : `No ${activeTab.toLowerCase()} sessions`}
-                  </h3>
-                  <p className="mt-2 text-white/50">
-                    {searching ? 'Try a different name or course unit.' : 'Nothing here right now — check another tab.'}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => { setSearchInput(''); setActiveTab('ALL'); }}
-                    className="mt-6 rounded-xl px-6 py-2 text-sm font-semibold transition hover:opacity-80"
-                    style={{ background: 'rgba(21,88,201,0.3)', border: '1px solid rgba(21,88,201,0.5)', color: 'white' }}
-                  >
-                    Show all sessions
-                  </button>
-                </>
-              )}
-            </div>
-          ) : (
-            <div className="overflow-hidden rounded-2xl" style={cardStyle}>
-              {visible.map((session, idx) => {
-                const meta = SESSION_STATUS_META[session.status] ?? SESSION_STATUS_META.UNKNOWN;
-                const counterpart = counterpartOf(session, user?.id);
-                const name = counterpart?.fullName ?? 'User';
-                const statusStyle = STATUS_STYLE[meta.tone] ?? STATUS_STYLE.neutral;
-                const hint = nextAction(session, isTutor);
-                const canAddToCalendar = session.status === 'ACCEPTED' && isUpcoming(session);
-                return (
-                  <div
-                    key={session.id}
-                    className="relative flex flex-col gap-3 p-5 transition-colors duration-200 hover:bg-white/[0.04] sm:flex-row sm:items-center"
-                    style={{
-                      ...(idx > 0 ? { borderTop: '1px solid rgba(21,88,201,0.12)' } : {}),
-                      boxShadow: `inset 4px 0 0 ${statusStyle.border}`,
-                    }}
-                  >
-                    <Link
-                      to={`/sessions/${session.id}`}
-                      className="absolute inset-0 z-0"
-                      aria-label={`View ${session.subject} session with ${name}`}
-                    />
-
-                    {/* Avatar */}
-                    <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-sm font-black" style={{ background: avatarBg(name), color: VOLT }}>
-                      {rowInitials(name)}
-                    </div>
-
-                    {/* Name + subject pill */}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="font-bold text-white">{name}</h4>
-                        <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold" style={{ background: 'rgba(21,88,201,0.3)', color: 'rgba(255,255,255,0.75)', border: '1px solid rgba(21,88,201,0.5)' }}>
-                          {session.subject}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-xs text-white/35">{session.student.id === user?.id ? 'Tutor' : 'Student'}</p>
-                    </div>
-
-                    {/* Date + time */}
-                    <div className="flex flex-wrap items-center gap-4 text-xs text-white/40">
-                      <div className="flex items-center gap-1.5">
-                        <Calendar className="h-3.5 w-3.5" />
-                        {new Date(session.scheduledAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <Clock className="h-3.5 w-3.5" />
-                        {new Date(session.scheduledAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
-                      </div>
-                    </div>
-
-                    {/* Next action hint */}
-                    {hint && (
-                      <span className="shrink-0 rounded-full px-3 py-1 text-xs font-bold" style={{ background: HINT_STYLE[hint.tone].bg, color: HINT_STYLE[hint.tone].color }}>
-                        {hint.label}
-                      </span>
-                    )}
-
-                    {/* Status badge */}
-                    <span className="shrink-0 rounded-full px-3 py-1 text-xs font-bold" style={{ background: statusStyle.bg, color: statusStyle.color }}>
-                      {meta.label}
+      <div className="space-y-6">
+        <PageHeader
+          variant="hero"
+          icon={CalendarDays}
+          eyebrow="Your sessions"
+          title="My sessions"
+          description={
+            <>
+              <span>Track and manage all your tutoring sessions in one place</span>
+              {sessionsState.data ? (
+                <span className="mt-4 flex flex-wrap gap-2">
+                  <span className="num inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-white">
+                    <CalendarCheck className="h-3.5 w-3.5 text-cobalt-200" aria-hidden="true" /> {upcomingCount} upcoming
+                  </span>
+                  {needsAction > 0 ? (
+                    <span className="num inline-flex items-center gap-1.5 rounded-full border border-volt-400/40 bg-volt-400/15 px-3 py-1 text-xs font-semibold text-volt-300">
+                      <Zap className="h-3.5 w-3.5" aria-hidden="true" /> {needsAction} need{needsAction === 1 ? 's' : ''} your action
                     </span>
+                  ) : null}
+                </span>
+              ) : null}
+            </>
+          }
+          actions={
+            <Link
+              to="/tutors"
+              className="btn-sheen inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-b from-volt-300 to-volt-400 px-5 text-sm font-bold text-night-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_12px_30px_-12px_rgba(212,255,36,0.8)] transition hover:-translate-y-px"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Book a session
+            </Link>
+          }
+        />
 
-                    {/* Add to calendar (upcoming confirmed sessions only) */}
-                    {canAddToCalendar && (
-                      <a
-                        href={sessionIcsHref(session)}
-                        download={sessionIcsFilename(session)}
-                        className="relative z-10 grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white/50 transition hover:bg-white/10 hover:text-white"
-                        style={{ border: '1px solid rgba(21,88,201,0.35)' }}
-                        aria-label={`Add ${session.subject} session to calendar`}
-                        title="Add to calendar"
-                      >
-                        <CalendarPlus className="h-4 w-4" />
-                      </a>
-                    )}
-                  </div>
-                );
-              })}
+        {/* Toolbar: search, sort, status chips */}
+        <div className="glass space-y-4 p-4 sm:p-5">
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-4 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-white/50" aria-hidden="true" />
+              <input
+                type="search"
+                placeholder="Search by tutor name or course unit…"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                aria-label="Search your sessions"
+                className="field-dark h-12 pl-11"
+              />
             </div>
-          )}
-        </>
-      )}
+            <div className="relative sm:w-56">
+              <ArrowDownUp className="pointer-events-none absolute left-4 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-white/50" aria-hidden="true" />
+              <select
+                aria-label="Sort sessions by"
+                value={sortKey}
+                onChange={(e) => setSortKey(e.target.value)}
+                className="field-dark h-12 pl-11 font-semibold [color-scheme:dark]"
+              >
+                {SORTS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </div>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Filter sessions by status"
+            className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5"
+          >
+            {tabs.map((tab) => {
+              const selected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`chip min-h-10 shrink-0 whitespace-nowrap ${selected ? 'chip-active' : ''}`}
+                >
+                  {tab.label}
+                  <span
+                    className={`num rounded-full px-1.5 py-0.5 text-[11px] font-bold leading-none ${
+                      selected ? 'bg-night-950/15 text-night-950' : 'bg-white/10 text-white/60'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {sessionsState.error && !sessionsState.loading && (
+          <LoadError title="We could not load your sessions" error={sessionsState.error} onRetry={sessionsState.reload} />
+        )}
+
+        {sessionsState.loading && !sessionsState.data && (
+          <div className="space-y-3" aria-busy="true" aria-label="Loading sessions">
+            {Array.from({ length: 3 }).map((_, i) => <div key={i} className="shimmer h-24 w-full rounded-[1.25rem]" />)}
+          </div>
+        )}
+
+        {sessionsState.data && (
+          <div>
+            <p aria-live="polite" className="mb-3 text-sm font-semibold text-white/55">
+              <span className="num">{visible.length}</span> session{visible.length !== 1 ? 's' : ''}
+              {activeTab !== 'ALL' ? ` · ${TABS.find((t) => t.id === activeTab)?.label.toLowerCase()}` : ''}
+            </p>
+
+            {visible.length === 0 ? (
+              <div className="glass flex flex-col items-center px-6 py-14 text-center">
+                <span className={`icon-tile h-16 w-16 rounded-2xl ${searching ? 'icon-tile-violet' : 'icon-tile-cobalt'}`}>
+                  {searching ? <SearchX className="h-7 w-7" aria-hidden="true" /> : <Calendar className="h-7 w-7" aria-hidden="true" />}
+                </span>
+                {sessions.length === 0 ? (
+                  <>
+                    <h3 className="mt-5 font-display text-xl font-bold text-white">No sessions yet</h3>
+                    <p className="mt-2 max-w-sm text-sm text-white/60">Browse the tutor directory and request your first session</p>
+                    <Link
+                      to="/tutors"
+                      className="btn-sheen mt-6 inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-b from-volt-300 to-volt-400 px-6 text-sm font-bold text-night-950 transition hover:-translate-y-px"
+                    >
+                      Find a tutor <Plus className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <h3 className="mt-5 font-display text-xl font-bold text-white">
+                      {searching ? 'No sessions match your search' : `No ${activeTab.toLowerCase()} sessions`}
+                    </h3>
+                    <p className="mt-2 max-w-sm text-sm text-white/60">
+                      {searching ? 'Try a different name or course unit.' : 'Nothing here right now — check another tab.'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => { setSearchInput(''); setActiveTab('ALL'); }}
+                      className="mt-6 inline-flex h-11 items-center rounded-xl border border-white/15 bg-white/[0.04] px-6 text-sm font-semibold text-white transition hover:border-cobalt-400/60 hover:bg-cobalt-500/20"
+                    >
+                      Show all sessions
+                    </button>
+                  </>
+                )}
+              </div>
+            ) : (
+              <ul className="space-y-3">
+                {visible.map((session) => {
+                  const meta = SESSION_STATUS_META[session.status] ?? SESSION_STATUS_META.UNKNOWN;
+                  const counterpart = counterpartOf(session, user?.id);
+                  const name = counterpart?.fullName ?? 'User';
+                  const hint = nextAction(session, isTutor);
+                  const canAddToCalendar = session.status === 'ACCEPTED' && isUpcoming(session);
+                  const past = isPast(session);
+                  return (
+                    <li
+                      key={session.id}
+                      className="glass glass-hover relative flex items-center gap-4 overflow-hidden p-4 pl-5 sm:p-5 sm:pl-6"
+                    >
+                      <span className={`absolute inset-y-0 left-0 w-1 ${ACCENT[meta.tone] ?? ACCENT.neutral}`} aria-hidden="true" />
+                      <Link
+                        to={`/sessions/${session.id}`}
+                        className="absolute inset-0 z-0 rounded-[1.25rem] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-volt-400"
+                        aria-label={`View ${session.subject} session with ${name}`}
+                      />
+
+                      <SessionDateBlock value={session.scheduledAt} tone={past ? 'muted' : 'cobalt'} />
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                          <h4 className="truncate font-display text-base font-bold text-white sm:text-lg">{session.subject}</h4>
+                          <SessionStatusBadge status={session.status} />
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-white/65">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <Avatar name={name} src={counterpart?.avatarUrl} size="sm" />
+                            <span className="min-w-0">
+                              <span className="block truncate font-semibold text-white">{name}</span>
+                              <span className="block text-xs text-white/50">{session.student.id === user?.id ? 'Tutor' : 'Student'}</span>
+                            </span>
+                          </span>
+                          <span className="num flex items-center gap-1.5">
+                            <Clock className="h-3.5 w-3.5 text-cobalt-300" aria-hidden="true" />
+                            {new Date(session.scheduledAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                            {' · '}
+                            {new Date(session.scheduledAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+                        {hint && (
+                          <span className={`mt-2 inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold sm:hidden ${HINT_STYLE[hint.tone]}`}>
+                            {hint.label}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
+                        {hint && (
+                          <span className={`hidden rounded-full border px-3 py-1 text-xs font-bold sm:inline-flex ${HINT_STYLE[hint.tone]}`}>
+                            {hint.label}
+                          </span>
+                        )}
+                        {canAddToCalendar && (
+                          <a
+                            href={sessionIcsHref(session)}
+                            download={sessionIcsFilename(session)}
+                            className="relative z-10 grid h-10 w-10 place-items-center rounded-xl border border-white/10 bg-white/[0.04] text-white/60 transition hover:border-cobalt-400/60 hover:text-white"
+                            aria-label={`Add ${session.subject} session to calendar`}
+                            title="Add to calendar"
+                          >
+                            <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+                          </a>
+                        )}
+                        <ChevronRight className="hidden h-5 w-5 text-white/35 sm:block" aria-hidden="true" />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
     </AppShell>
   );
 }

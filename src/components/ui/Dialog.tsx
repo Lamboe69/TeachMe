@@ -90,7 +90,11 @@ export function Dialog({
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto p-0 sm:items-center sm:p-6">
       <div
-        className="fixed inset-0 bg-ink-900/50 backdrop-blur-[2px]"
+        className="fixed inset-0 bg-[rgba(3,4,7,0.62)] backdrop-blur-md"
+        style={{
+          backgroundImage:
+            'radial-gradient(40rem 26rem at 50% 30%, rgba(21,88,201,0.22), transparent 70%)',
+        }}
         onClick={onClose}
         aria-hidden="true"
       />
@@ -101,19 +105,25 @@ export function Dialog({
         aria-label={title}
         aria-describedby={description ? 'dialog-description' : undefined}
         tabIndex={-1}
-        style={{ background: '#0d1526', border: '1px solid rgba(21,88,201,0.4)' }}
         className={cn(
-          'relative z-10 w-full rounded-t-2xl shadow-2xl outline-none sm:rounded-2xl',
+          'glass-strong animate-rise relative z-10 w-full overflow-hidden rounded-b-none bg-[#0b1426] outline-none sm:rounded-[1.25rem]',
+          'shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_40px_90px_-30px_rgba(0,0,0,0.95),0_0_0_1px_rgba(95,143,255,0.08)]',
           size === 'sm' && 'sm:max-w-sm',
           size === 'md' && 'sm:max-w-lg',
           size === 'lg' && 'sm:max-w-2xl',
         )}
       >
-        <div className="flex items-start justify-between gap-4 px-5 py-4" style={{ borderBottom: '1px solid rgba(21,88,201,0.25)' }}>
+        {/* soft top light */}
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cobalt-300/60 to-transparent"
+          aria-hidden="true"
+        />
+        <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-white/15 sm:hidden" aria-hidden="true" />
+        <div className="flex items-start justify-between gap-4 border-b border-white/[0.07] px-5 py-4 sm:px-6">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-white">{title}</h2>
+            <h2 className="font-display text-lg font-bold tracking-tight text-white">{title}</h2>
             {description ? (
-              <p id="dialog-description" className="mt-1 text-sm" style={{ color: 'rgba(255,255,255,0.5)' }}>
+              <p id="dialog-description" className="mt-1 text-sm leading-relaxed text-white/60">
                 {description}
               </p>
             ) : null}
@@ -121,18 +131,17 @@ export function Dialog({
           <button
             type="button"
             onClick={onClose}
-            className="shrink-0 rounded-lg p-1.5 transition"
-            style={{ color: 'rgba(255,255,255,0.4)' }}
+            className="-mr-1 grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.04] text-white/55 transition hover:border-white/20 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-volt-400"
             aria-label="Close dialog"
           >
-            <X className="h-5 w-5" aria-hidden="true" />
+            <X className="h-4.5 w-4.5" aria-hidden="true" />
           </button>
         </div>
 
-        {children ? <div className="max-h-[65vh] overflow-y-auto px-5 py-4">{children}</div> : null}
+        {children ? <div className="max-h-[65vh] overflow-y-auto px-5 py-5 sm:px-6">{children}</div> : null}
 
         {footer ? (
-          <div className="flex flex-col-reverse gap-2 px-5 py-4 sm:flex-row sm:justify-end" style={{ borderTop: '1px solid rgba(21,88,201,0.25)' }}>
+          <div className="flex flex-col-reverse gap-2 border-t border-white/[0.07] bg-black/20 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
             {footer}
           </div>
         ) : null}

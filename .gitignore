@@ -26,3 +26,8 @@ dist-ssr
 # Local env files (keep .env.example in version control)
 .env
 .env.*.local
+
+# Test output
+test-results/
+playwright-report/
+backend/.data/

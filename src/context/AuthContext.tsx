@@ -89,7 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const id = String(candidate['id'] ?? candidate['userId'] ?? result.userId ?? '');
       const fullName = String(candidate['fullName'] ?? candidate['name'] ?? candidate['email'] ?? '');
       const email = String(candidate['email'] ?? '');
-      const role = String(candidate['role'] ?? result.role ?? 'STUDENT');
+      const role = String(candidate['role'] ?? result.role ?? 'STUDENT').toUpperCase();
 
       if (!id) {
         throw toAppError(
@@ -103,7 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         id,
         fullName: fullName || email,
         email,
-        role: role.toUpperCase() === 'TUTOR' ? 'TUTOR' : 'STUDENT',
+        role: role === 'ADMIN' ? 'ADMIN' : role === 'TUTOR' ? 'TUTOR' : 'STUDENT',
         phone: (candidate['phone'] as string) ?? null,
         bio: (candidate['bio'] as string) ?? null,
         avatarUrl: (candidate['avatarUrl'] as string) ?? null,

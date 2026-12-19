@@ -27,8 +27,8 @@ describe('format', () => {
     expect(formatUGX(NaN)).toBe('UGX —');
   });
 
-  it('appends / session to rates', () => {
-    expect(formatRate(85000)).toBe('UGX 85,000 / session');
+  it('appends / hr to rates', () => {
+    expect(formatRate(85000)).toBe('UGX 85,000 / hr');
     expect(formatRate(null)).toBe('Rate on request');
   });
 

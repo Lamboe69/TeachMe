@@ -1,0 +1,13 @@
+# Test-only overrides for the `dev` profile the integration tests activate:
+# an in-memory database (never the developer's file DB) and no demo seed.
+# Loaded from classpath:/config/, so it takes precedence over the main
+# application-dev.yml while inheriting everything else from it.
+spring:
+  datasource:
+    url: jdbc:h2:mem:tutorug-test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+
+app:
+  ai:
+    provider: stand-in
+  dev-seed:
+    enabled: false

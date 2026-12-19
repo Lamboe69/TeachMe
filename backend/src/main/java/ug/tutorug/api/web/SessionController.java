@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import ug.tutorug.api.dto.request.CreateReviewRequest;
 import ug.tutorug.api.dto.request.CreateSessionRequest;
+import ug.tutorug.api.dto.request.DisputeRequest;
 import ug.tutorug.api.dto.request.SendMessageRequest;
 import ug.tutorug.api.dto.request.UpdateSessionStatusRequest;
 import ug.tutorug.api.dto.response.CancelPreviewResponse;
@@ -73,6 +74,13 @@ public class SessionController {
             @RequestBody(required = false) UpdateSessionStatusRequest request) {
         String reason = request != null ? request.cancellationReason() : null;
         return sessionService.requestMutualCancel(id, reason);
+    }
+
+    /** Report a problem with a session that has started; holds the fee for admin review. */
+    @PostMapping("/{id}/dispute")
+    public SessionResponse dispute(
+            @PathVariable String id, @Valid @RequestBody DisputeRequest request) {
+        return sessionService.raiseDispute(id, request.reason());
     }
 
     @PostMapping("/{id}/reviews")

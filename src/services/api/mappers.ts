@@ -1,5 +1,9 @@
+import type { AssessedUnit } from '../assessment.types';
 import type { JsonRecord } from '@/types/api';
 import type {
+  Announcement,
+  AnnouncementAudience,
+  AnnouncementTone,
   AvailabilitySlot,
   Page,
   Review,
@@ -111,8 +115,9 @@ const ROLE_ALIASES: Record<string, UserRole> = {
   TUTOR: 'TUTOR',
   LEARNER: 'STUDENT',
   TEACHER: 'TUTOR',
-  // ADMIN is not a backend role; collapse to STUDENT so the UI never breaks.
-  ADMIN: 'STUDENT',
+  // The API issues ADMIN for operator accounts. The UI only uses it to pick
+  // the admin console; every admin request is still authorised server-side.
+  ADMIN: 'ADMIN',
 };
 
 export function mapRole(value: unknown): UserRole {
@@ -141,6 +146,9 @@ export function mapTutorSummary(dto: unknown): TutorSummary {
   const rating = asNumber(pick(d, 'rating', 'averageRating', 'average_rating', 'avgRating'));
   const reviewCount =
     asNumber(pick(d, 'reviewCount', 'review_count', 'numberOfReviews', 'reviewsCount')) ?? 0;
+  // Only set the admin flags when the API sends them, so older payloads map unchanged.
+  const verified = asBoolean(pick(d, 'verified', 'isVerified', 'is_verified'));
+  const featured = asBoolean(pick(d, 'featured', 'isFeatured', 'is_featured'));
   return {
     id: id ?? '',
     fullName:
@@ -157,6 +165,9 @@ export function mapTutorSummary(dto: unknown): TutorSummary {
     location: asString(pick(d, 'location', 'district', 'city', 'address', 'basedIn')),
     avatarUrl: asString(pick(d, 'avatarUrl', 'avatar_url', 'photoUrl', 'profileImage', 'imageUrl')),
     availability: mapAvailability(pick(d, 'availability', 'availabilities', 'schedule')),
+    ...(verified !== null ? { verified } : {}),
+    ...(featured !== null ? { featured } : {}),
+    ...(Array.isArray(d['assessedUnits']) ? { assessedUnits: d['assessedUnits'] as AssessedUnit[] } : {}),
   };
 }
 
@@ -206,6 +217,7 @@ const STATUS_ALIASES: Record<string, SessionStatus> = {
   REJECTED: 'REJECTED',
   DECLINED: 'REJECTED',
   REFUSED: 'REJECTED',
+  DISPUTED: 'DISPUTED',
 };
 
 export function mapStatus(value: unknown): SessionStatus {
@@ -259,6 +271,10 @@ export function mapSession(dto: unknown): Session {
     cancelledBy: asString(pick(d, 'cancelledBy', 'cancelled_by')),
     cancellationReason: asString(pick(d, 'cancellationReason', 'cancellation_reason')),
     mutualCancelRequestedBy: asString(pick(d, 'mutualCancelRequestedBy', 'mutual_cancel_requested_by')),
+    disputedBy: asString(pick(d, 'disputedBy', 'disputed_by')),
+    disputedAt: asString(pick(d, 'disputedAt', 'disputed_at')),
+    disputeReason: asString(pick(d, 'disputeReason', 'dispute_reason')),
+    disputeResolution: asString(pick(d, 'disputeResolution', 'dispute_resolution')),
   };
 }
 
@@ -272,6 +288,28 @@ export function mapSessionMessage(dto: unknown): SessionMessage {
       asString(pick(d, 'senderName', 'sender_name', 'fullName', 'full_name')) ?? 'TutorUG user',
     body: asString(pick(d, 'body', 'message', 'text', 'content')) ?? '',
     createdAt: asString(pick(d, 'createdAt', 'created_at', 'sentAt', 'sent_at')),
+  };
+}
+
+const AUDIENCES: AnnouncementAudience[] = ['ALL', 'STUDENTS', 'TUTORS'];
+const TONES: AnnouncementTone[] = ['INFO', 'SUCCESS', 'WARNING'];
+
+export function mapAnnouncement(dto: unknown): Announcement {
+  const d = asRecord(dto);
+  const audience = asString(pick(d, 'audience'))?.toUpperCase() as AnnouncementAudience | undefined;
+  const tone = asString(pick(d, 'tone', 'level', 'severity'))?.toUpperCase() as
+    | AnnouncementTone
+    | undefined;
+  return {
+    id: asString(pick(d, 'id', 'announcementId')) ?? '',
+    title: asString(pick(d, 'title', 'headline')) ?? '',
+    body: asString(pick(d, 'body', 'message', 'text', 'content')) ?? '',
+    audience: audience && AUDIENCES.includes(audience) ? audience : 'ALL',
+    tone: tone && TONES.includes(tone) ? tone : 'INFO',
+    active: asBoolean(pick(d, 'active', 'isActive', 'is_active')) ?? true,
+    createdAt: asString(pick(d, 'createdAt', 'created_at')),
+    expiresAt: asString(pick(d, 'expiresAt', 'expires_at')),
+    createdByName: asString(pick(d, 'createdByName', 'created_by_name', 'createdBy', 'author')),
   };
 }
 

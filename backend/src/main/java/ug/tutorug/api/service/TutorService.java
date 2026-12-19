@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ug.tutorug.api.domain.Review;
@@ -44,18 +46,21 @@ public class TutorService {
             String search, String subject, Double minRating, Long maxRate, Integer page, Integer size) {
 
         List<TutorResponse> all = new ArrayList<>();
-        for (TutorProfile profile : tutorProfileRepository.findAll()) {
+        for (TutorProfile profile : tutorProfileRepository.findAllWithUser()) {
             User user = profile.getUser();
-            if (user == null || user.getRole() != UserRole.TUTOR) continue;
+            if (user == null || user.getRole() != UserRole.TUTOR || user.isSuspended()
+                    || !profile.isVerified()) continue;
             TutorResponse dto = dtoMapper.toTutor(user, List.of());
             if (matches(dto, search, subject, minRating, maxRate)) {
                 all.add(dto);
             }
         }
 
+        // Featured tutors first, then by rating.
         all.sort(Comparator
-                .comparing((TutorResponse t) -> t.rating() == null ? 0.0 : t.rating())
-                .reversed()
+                .comparing(TutorResponse::featured).reversed()
+                .thenComparing(Comparator.comparing(
+                        (TutorResponse t) -> t.rating() == null ? 0.0 : t.rating()).reversed())
                 .thenComparing(TutorResponse::fullName, String.CASE_INSENSITIVE_ORDER));
 
         int pageNumber = page == null || page < 0 ? 0 : page;
@@ -72,10 +77,11 @@ public class TutorService {
     @Transactional(readOnly = true)
     public TutorResponse get(String id) {
         User user = userRepository.findById(id)
-                .filter(u -> u.getRole() == UserRole.TUTOR)
+                .filter(u -> u.getRole() == UserRole.TUTOR && !u.isSuspended())
+                .filter(u -> (u.getTutorProfile() != null && u.getTutorProfile().isVerified()) || mayPreview(u))
                 .orElseThrow(() -> ApiException.notFound(
                         "We could not find that tutor. They may no longer be on Tutor UG."));
-        List<Review> reviews = reviewRepository.findByTutor_IdOrderByCreatedAtDesc(id);
+        List<Review> reviews = reviewRepository.findByTutor_IdAndHiddenFalseOrderByCreatedAtDesc(id);
         return dtoMapper.toTutor(user, reviews);
     }
 
@@ -84,7 +90,7 @@ public class TutorService {
         if (!userRepository.existsById(tutorId)) {
             throw ApiException.notFound("We could not find that tutor.");
         }
-        return reviewRepository.findByTutor_IdOrderByCreatedAtDesc(tutorId).stream()
+        return reviewRepository.findByTutor_IdAndHiddenFalseOrderByCreatedAtDesc(tutorId).stream()
                 .map(ReviewResponse::from)
                 .toList();
     }
@@ -92,10 +98,18 @@ public class TutorService {
     @Transactional(readOnly = true)
     public List<String> getSubjects() {
         Set<String> subjects = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        for (TutorProfile profile : tutorProfileRepository.findAll()) {
+        for (TutorProfile profile : tutorProfileRepository.findAllWithUser()) {
+            if (profile.getUser().isSuspended() || !profile.isVerified()) continue;
             subjects.addAll(profile.getSubjects());
         }
         return new ArrayList<>(subjects);
+    }
+
+    /** Until they are verified, tutors are visible only to themselves and to admins. */
+    private static boolean mayPreview(User tutor) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && (tutor.getId().equals(auth.getName())
+                || auth.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())));
     }
 
     private boolean matches(

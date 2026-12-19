@@ -48,6 +48,15 @@ public class User {
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 
+    /** A suspended account cannot sign in and its existing tokens stop working. */
+    @Column(nullable = false)
+    private boolean suspended;
+
+    @Column(length = 500)
+    private String suspendedReason;
+
+    private Instant suspendedAt;
+
     @OneToOne(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private TutorProfile tutorProfile;
 
@@ -129,5 +138,29 @@ public class User {
 
     public void setTutorProfile(TutorProfile tutorProfile) {
         this.tutorProfile = tutorProfile;
+    }
+
+    public boolean isSuspended() {
+        return suspended;
+    }
+
+    public void setSuspended(boolean suspended) {
+        this.suspended = suspended;
+    }
+
+    public String getSuspendedReason() {
+        return suspendedReason;
+    }
+
+    public void setSuspendedReason(String suspendedReason) {
+        this.suspendedReason = suspendedReason;
+    }
+
+    public Instant getSuspendedAt() {
+        return suspendedAt;
+    }
+
+    public void setSuspendedAt(Instant suspendedAt) {
+        this.suspendedAt = suspendedAt;
     }
 }

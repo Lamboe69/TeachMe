@@ -11,3 +11,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** Build-time demo-mode flag injected by `define` in vite.config.ts. */
+declare const __DEMO_MODE__: boolean | undefined;

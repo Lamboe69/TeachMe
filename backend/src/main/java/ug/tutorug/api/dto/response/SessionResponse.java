@@ -23,7 +23,11 @@ public record SessionResponse(
         String updatedAt,
         String cancelledBy,
         String cancellationReason,
-        String mutualCancelRequestedBy) {
+        String mutualCancelRequestedBy,
+        String disputedBy,
+        String disputedAt,
+        String disputeReason,
+        String disputeResolution) {
 
     public static SessionResponse from(
             TutoringSession session, TutorResponse tutor, UserResponse student) {
@@ -52,6 +56,10 @@ public record SessionResponse(
                 session.getUpdatedAt() == null ? null : session.getUpdatedAt().toString(),
                 session.getCancelledBy(),
                 session.getCancellationReason(),
-                session.getMutualCancelRequestedBy());
+                session.getMutualCancelRequestedBy(),
+                session.getDisputedBy(),
+                session.getDisputedAt() == null ? null : session.getDisputedAt().toString(),
+                session.getDisputeReason(),
+                session.getDisputeResolution());
     }
 }

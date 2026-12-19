@@ -4,130 +4,163 @@ import {
   ArrowRight,
   BadgeCheck,
   BookOpen,
-  Calendar,
   CalendarClock,
+  CheckCircle2,
+  Clock,
   GraduationCap,
-  Home,
+  Lock,
   Mail,
   MapPin,
+  MessageSquareQuote,
   Search,
   Shield,
+  Sparkles,
   Star,
-  User,
   Wallet,
 } from 'lucide-react';
-import { LogoMark } from '@/components/layout/Logo';
+import { AppShell } from '@/components/layout/AppShell';
+import { Avatar } from '@/components/ui/Avatar';
 import { useAsyncData } from '@/hooks/useAsyncData';
 import { useAuth } from '@/context/AuthContext';
 import { services } from '@/services';
 import { expandAvailabilitySlot, WEEK_DAYS } from '@/utils/availability';
-import { firstName, formatDate, formatRate, getInitials } from '@/utils/format';
+import { firstName, formatDate, formatUGX } from '@/utils/format';
+import type { AvailabilitySlot } from '@/types';
 
-function Shell({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
-  const isStudent = user?.role === 'STUDENT';
+const PAGE_TITLE = 'Tutor profile';
+
+function BackLink() {
+  return (
+    <Link
+      to="/tutors"
+      className="inline-flex min-h-10 items-center gap-2 rounded-xl text-sm font-semibold text-white/65 transition hover:text-volt-400"
+    >
+      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+      All tutors
+    </Link>
+  );
+}
+
+function SectionHeading({ eyebrow, title, aside }: { eyebrow: string; title: string; aside?: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <p className="eyebrow">{eyebrow}</p>
+        <h2 className="mt-1.5 font-display text-2xl font-bold text-white">{title}</h2>
+      </div>
+      {aside}
+    </div>
+  );
+}
+
+/**
+ * Week-at-a-glance grid: one column per day, one row per bookable start time.
+ * Filled cells are bookable; a per-day count sits under each day name.
+ */
+function AvailabilityGrid({ availability }: { availability: AvailabilitySlot[] }) {
+  const byDay = WEEK_DAYS.map((day) => ({
+    day,
+    times: [...new Set(availability.filter((slot) => slot.day === day).flatMap(expandAvailabilitySlot))].sort(),
+  }));
+  const rows = [...new Set(byDay.flatMap((entry) => entry.times))].sort();
+  const activeDays = byDay.filter((entry) => entry.times.length > 0).length;
+  const totalSlots = byDay.reduce((sum, entry) => sum + entry.times.length, 0);
 
   return (
-    <div className="min-h-screen bg-night-700">
-      <div className="flex">
-        <aside className="hidden lg:flex lg:w-72 lg:flex-col lg:fixed lg:inset-y-0 bg-gradient-to-b from-night-900 to-night-950 border-r border-[rgba(21,88,201,0.25)] shadow-[4px_0_24px_rgba(0,0,0,0.4)]">
-          <div className="flex h-20 items-center px-6 border-b border-[rgba(21,88,201,0.2)]">
-            <Link to="/" className="flex items-center gap-3">
-              <LogoMark className="h-12 w-12" />
-              <span className="font-display text-xl font-extrabold text-white">TutorUG</span>
-            </Link>
-          </div>
-          <nav className="flex-1 px-4 py-6 space-y-1">
-            <Link
-              to={isStudent ? '/student/dashboard' : user ? '/tutor/dashboard' : '/login'}
-              className="flex items-center gap-3 px-4 py-3 rounded-xl text-white/65 hover:bg-[rgba(21,88,201,0.15)] hover:text-volt-400 transition"
-            >
-              <Home className="h-5 w-5" />
-              Dashboard
-            </Link>
-            <Link
-              to="/tutors"
-              className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[rgba(21,88,201,0.25)] text-white font-bold shadow-[inset_3px_0_0_#D4FF24]"
-            >
-              <Search className="h-5 w-5" />
-              Find tutors
-            </Link>
-            <Link
-              to={user ? '/sessions' : '/login'}
-              className="flex items-center gap-3 px-4 py-3 rounded-xl text-white/65 hover:bg-[rgba(21,88,201,0.15)] hover:text-volt-400 transition"
-            >
-              <Calendar className="h-5 w-5" />
-              Sessions
-            </Link>
-            {user && (
-              <Link
-                to="/wallet"
-                className="flex items-center gap-3 px-4 py-3 rounded-xl text-white/65 hover:bg-[rgba(21,88,201,0.15)] hover:text-volt-400 transition"
-              >
-                <Wallet className="h-5 w-5" />
-                Wallet
-              </Link>
-            )}
-            {user && (
-              <Link
-                to={isStudent ? '/student/profile' : '/tutor/profile/edit'}
-                className="flex items-center gap-3 px-4 py-3 rounded-xl text-white/65 hover:bg-[rgba(21,88,201,0.15)] hover:text-volt-400 transition"
-              >
-                <User className="h-5 w-5" />
-                Profile
-              </Link>
-            )}
-          </nav>
-          <div className="p-4">
-            <div className="rounded-2xl bg-[rgba(212,255,36,0.06)] p-4 ring-1 ring-[rgba(212,255,36,0.2)]">
-              <div className="flex items-center gap-2">
-                <Shield className="h-4 w-4 text-volt-400" />
-                <p className="text-xs font-bold text-volt-400">Secure payments</p>
-              </div>
-              <p className="mt-1 text-xs text-volt-400">Held by TutorUG until your session is complete.</p>
-            </div>
-          </div>
-        </aside>
-
-        <div className="lg:pl-72 w-full">
-          <header className="sticky top-0 z-40 bg-night-800/90 backdrop-blur-xl border-b border-[rgba(21,88,201,0.2)]">
-            <div className="flex h-20 items-center justify-between px-4 sm:px-6 lg:px-8">
-              <Link
-                to="/tutors"
-                className="inline-flex items-center gap-2 text-sm font-semibold text-white/65 transition hover:text-volt-400"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                All tutors
-              </Link>
-              <div className="flex items-center gap-3">
-                {user ? (
-                  <div className="flex items-center gap-3 rounded-xl bg-[rgba(21,88,201,0.15)] px-3 py-2">
-                    <div className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-cobalt-500 to-cobalt-700 text-xs font-black text-volt-400">
-                      {getInitials(user.fullName)}
-                    </div>
-                    <span className="hidden text-sm font-semibold text-white/90 sm:inline">
-                      {user.fullName}
-                    </span>
-                  </div>
-                ) : (
-                  <>
-                    <Link to="/login" className="text-sm font-semibold text-white/65 hover:text-volt-400">
-                      Log in
-                    </Link>
-                    <Link
-                      to="/register"
-                      className="rounded-xl bg-volt-400 px-5 py-2.5 text-sm font-bold text-night-950 shadow-[0_8px_24px_-10px_rgba(212,255,36,0.65)] transition hover:bg-volt-300"
-                    >
-                      Get started
-                    </Link>
-                  </>
-                )}
-              </div>
-            </div>
-          </header>
-
-          <main className="animate-rise px-4 py-8 sm:px-6 lg:px-8">{children}</main>
+    <div>
+      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-white/5 bg-white/[0.03] px-4 py-3">
+          <p className="num font-display text-xl font-bold text-white">{activeDays}<span className="text-sm text-white/50"> / 7</span></p>
+          <p className="text-xs text-white/55">days a week</p>
         </div>
+        <div className="rounded-xl border border-white/5 bg-white/[0.03] px-4 py-3">
+          <p className="num font-display text-xl font-bold text-white">{totalSlots}</p>
+          <p className="text-xs text-white/55">weekly start times</p>
+        </div>
+        {rows.length > 0 && (
+          <div className="col-span-2 rounded-xl border border-white/5 bg-white/[0.03] px-4 py-3 sm:col-span-1">
+            <p className="num font-display text-xl font-bold text-white">{rows[0]}–{rows[rows.length - 1]}</p>
+            <p className="text-xs text-white/55">earliest to latest start</p>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-5 overflow-x-auto rounded-2xl border border-white/5 bg-night-950/40 p-2 sm:p-3">
+        <table className="w-full min-w-[19rem] border-separate border-spacing-1 text-center">
+          <caption className="sr-only">Bookable start times by weekday</caption>
+          <thead>
+            <tr>
+              <th scope="col" className="w-12 text-left text-[10px] font-semibold uppercase tracking-wider text-white/50 sm:w-16">
+                <Clock className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
+                <span className="sr-only">Start time</span>
+              </th>
+              {byDay.map(({ day, times }) => (
+                <th key={day} scope="col" className="pb-1 align-bottom">
+                  <abbr title={day} className={`block text-xs font-bold no-underline sm:text-sm ${times.length ? 'text-white' : 'text-white/50'}`}>
+                    {day.slice(0, 3)}
+                  </abbr>
+                  <span className={`mt-0.5 block text-[10px] font-semibold ${times.length ? 'text-volt-300' : 'text-white/50'}`}>
+                    {times.length ? <>{times.length}<span className="hidden sm:inline"> slots</span></> : 'Off'}
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((time) => (
+              <tr key={time}>
+                <th scope="row" className="num pr-1 text-left text-[11px] font-semibold text-white/55 sm:text-xs">{time}</th>
+                {byDay.map(({ day, times }) => {
+                  const open = times.includes(time);
+                  return (
+                    <td key={day} className="p-0">
+                      <span
+                        className={`block h-6 rounded-md sm:h-7 ${
+                          open
+                            ? 'bg-gradient-to-b from-volt-300/90 to-volt-400/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]'
+                            : 'border border-white/5 bg-white/[0.025]'
+                        }`}
+                        title={`${day} ${time}: ${open ? 'available' : 'unavailable'}`}
+                      >
+                        <span className="sr-only">{open ? 'Available' : 'Unavailable'}</span>
+                      </span>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-white/55">
+        <p>Bookings are limited to these times. Times may be adjusted by the tutor.</p>
+        <p className="flex items-center gap-3">
+          <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-volt-400" aria-hidden="true" />Available</span>
+          <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded border border-white/10 bg-white/[0.04]" aria-hidden="true" />Unavailable</span>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function ProfileSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true" aria-label="Loading tutor">
+      <div className="shimmer h-5 w-24 rounded-md" />
+      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+        <div className="space-y-6">
+          <div className="glass h-64 p-8">
+            <div className="flex items-center gap-5">
+              <div className="shimmer h-24 w-24 rounded-full" />
+              <div className="flex-1 space-y-3">
+                <div className="shimmer h-7 w-1/2 rounded-md" />
+                <div className="shimmer h-4 w-1/3 rounded-md" />
+              </div>
+            </div>
+          </div>
+          <div className="glass h-72" />
+        </div>
+        <div className="glass shimmer h-80" />
       </div>
     </div>
   );
@@ -144,30 +177,21 @@ export function TutorProfilePageNew() {
 
   if (loading) {
     return (
-      <Shell>
-        <div className="animate-pulse space-y-6">
-          <div className="h-40 rounded-2xl bg-[rgba(21,88,201,0.08)] ring-1 ring-[rgba(21,88,201,0.3)]" />
-          <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-            <div className="space-y-6">
-              <div className="h-32 rounded-2xl bg-[rgba(21,88,201,0.08)] ring-1 ring-[rgba(21,88,201,0.3)]" />
-              <div className="h-64 rounded-2xl bg-[rgba(21,88,201,0.08)] ring-1 ring-[rgba(21,88,201,0.3)]" />
-            </div>
-            <div className="h-72 rounded-2xl bg-[rgba(21,88,201,0.08)] ring-1 ring-[rgba(21,88,201,0.3)]" />
-          </div>
-        </div>
-      </Shell>
+      <AppShell title={PAGE_TITLE}>
+        <ProfileSkeleton />
+      </AppShell>
     );
   }
 
   if (error || !tutor) {
     const notFound = error?.isNotFound ?? !tutor;
     return (
-      <Shell>
-        <div className="mx-auto max-w-xl rounded-3xl bg-[rgba(21,88,201,0.08)] p-10 text-center shadow-lg ring-1 ring-[rgba(21,88,201,0.3)]">
-          <div className="mx-auto grid h-20 w-20 place-items-center rounded-full bg-gradient-to-br from-cobalt-500/30 to-volt-400/20">
-            <Search className="h-10 w-10 text-volt-400" />
-          </div>
-          <h1 className="mt-6 text-3xl font-black text-white">
+      <AppShell title={PAGE_TITLE}>
+        <div className="glass mx-auto max-w-xl p-10 text-center">
+          <span className="icon-tile icon-tile-cobalt mx-auto h-20 w-20 rounded-3xl">
+            <Search className="h-9 w-9" aria-hidden="true" />
+          </span>
+          <h1 className="mt-6 font-display text-3xl font-extrabold text-white">
             {notFound ? 'Tutor not found' : 'We could not load this tutor'}
           </h1>
           <p className="mt-3 text-lg text-white/65">
@@ -178,295 +202,343 @@ export function TutorProfilePageNew() {
           <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
             <Link
               to="/tutors"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-volt-400 px-7 py-3 font-bold text-night-950 shadow-[0_8px_24px_-10px_rgba(212,255,36,0.65)] transition hover:bg-volt-300"
+              className="btn-sheen inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-volt-300 to-volt-400 px-7 py-3 font-bold text-night-950 shadow-[0_10px_28px_-12px_rgba(212,255,36,0.8)] transition hover:-translate-y-px"
             >
               Browse tutors
-              <ArrowRight className="h-4 w-4" />
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
             <Link
               to="/"
-              className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[rgba(21,88,201,0.5)] px-7 py-3 font-bold text-volt-400"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 px-7 py-3 font-bold text-white transition hover:border-cobalt-400/60 hover:bg-white/5"
             >
               Back home
             </Link>
           </div>
         </div>
-      </Shell>
+      </AppShell>
     );
   }
 
+  const hasAvailability = !!tutor.availability?.some((slot) => slot.enabled);
+  const isTop = tutor.rating != null && tutor.rating >= 4.8;
+  const ratingLabel = tutor.rating ? tutor.rating.toFixed(1) : '—';
+  const ratingCounts = [5, 4, 3, 2, 1].map((stars) => ({
+    stars,
+    count: tutor.reviews.filter((review) => Math.round(review.rating) === stars).length,
+  }));
+
+  const stats = [
+    { icon: Star, tile: 'icon-tile-amber', label: 'Rating', value: ratingLabel, sub: `${tutor.reviewCount} reviews` },
+    { icon: BookOpen, tile: 'icon-tile-emerald', label: 'Sessions taught', value: String(tutor.sessionCount), sub: 'on TutorUG' },
+    { icon: GraduationCap, tile: 'icon-tile-cobalt', label: 'Experience', value: tutor.yearsExperience ? `Year ${tutor.yearsExperience}` : '—', sub: tutor.yearsExperience ? 'student' : 'Not specified' },
+    { icon: Wallet, tile: 'icon-tile-volt', label: 'Rate per session', value: formatUGX(tutor.hourlyRate), sub: 'per hour' },
+  ];
+
   return (
-    <Shell>
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-        <div className="min-w-0 space-y-6">
-          <section className="overflow-hidden rounded-2xl bg-[rgba(21,88,201,0.08)] shadow-lg ring-1 ring-[rgba(21,88,201,0.3)]">
-            <div className="h-24 bg-gradient-to-r from-cobalt-600 via-cobalt-700 to-night-950">
-              <div className="flex h-full items-center justify-end px-6">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-bold text-white backdrop-blur">
-                  <BadgeCheck className="h-4 w-4" />
-                  Peer tutor
-                </span>
-              </div>
-            </div>
-            <div className="px-4 pb-6 sm:px-8">
-              <div className="-mt-12 flex flex-col gap-5 sm:flex-row sm:items-end">
-                <div className="relative grid h-24 w-24 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-cobalt-500 to-cobalt-700 text-3xl font-black text-volt-400 ring-4 ring-night-800 shadow-[0_0_32px_-6px_rgba(21,88,201,0.8)]">
-                  {getInitials(tutor.fullName)}
-                  {tutor.rating != null && tutor.rating >= 4.8 && (
-                    <span className="absolute -right-2 -top-2 rounded-full bg-volt-400 px-2 py-0.5 text-[10px] font-black text-night-950 shadow-[0_0_16px_rgba(212,255,36,0.5)]">
+    <AppShell title={PAGE_TITLE}>
+      <div className="space-y-6">
+        <BackLink />
+
+        <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+          <div className="min-w-0 space-y-6">
+            {/* Identity hero */}
+            <section className="hero-panel p-6 sm:p-8">
+              <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
+                <div className="relative w-fit shrink-0">
+                  <Avatar
+                    name={tutor.fullName}
+                    src={tutor.avatarUrl}
+                    size="xl"
+                    className="h-24 w-24 text-3xl ring-4 ring-white/15 sm:h-28 sm:w-28"
+                  />
+                  {isTop && (
+                    <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-volt-400 px-2 py-0.5 text-[10px] font-black tracking-wide text-night-950 shadow-[0_0_16px_rgba(212,255,36,0.5)]">
                       TOP
                     </span>
                   )}
                 </div>
-                <div className="min-w-0 flex-1 pb-1">
-                  <h1 className="text-3xl font-black tracking-tight text-white sm:text-4xl">
+                <div className="min-w-0 flex-1">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-white backdrop-blur">
+                    <BadgeCheck className="h-4 w-4 text-volt-400" aria-hidden="true" />
+                    Peer tutor
+                  </span>
+                  <h1 className="mt-3 break-words font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
                     {tutor.fullName}
+                    {tutor.verified ? (
+                      <BadgeCheck
+                        className="ml-2 inline-block h-7 w-7 -translate-y-0.5 align-middle text-cobalt-300"
+                        aria-label="Verified tutor"
+                        role="img"
+                      />
+                    ) : null}
                   </h1>
+                  {tutor.featured ? (
+                    <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-volt-400/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-volt-300 ring-1 ring-volt-400/30">
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      Featured tutor
+                    </span>
+                  ) : null}
                   <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-white/90">
-                      <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-                      {tutor.rating ? tutor.rating.toFixed(1) : '—'}
-                      <span className="font-normal text-white/55">({tutor.reviewCount} reviews)</span>
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                      <Star className="h-4 w-4 fill-amber-400 text-amber-400" aria-hidden="true" />
+                      {ratingLabel}
+                      <span className="font-normal text-white/70">({tutor.reviewCount} reviews)</span>
                     </span>
                     {tutor.location ? (
-                      <span className="inline-flex items-center gap-1.5 text-white/55">
-                        <MapPin className="h-4 w-4" />
+                      <span className="inline-flex items-center gap-1.5 text-white/75">
+                        <MapPin className="h-4 w-4" aria-hidden="true" />
                         {tutor.location}
                       </span>
                     ) : null}
                   </div>
-                </div>
-              </div>
-
-              {tutor.subjects.length > 0 && (
-                <ul className="mt-5 flex flex-wrap gap-2">
-                  {tutor.subjects.map((subject) => (
-                    <li key={subject}>
-                      <Link
-                        to={`/tutors?subject=${encodeURIComponent(subject)}`}
-                        className="inline-flex rounded-full bg-[rgba(21,88,201,0.15)] px-3 py-1 text-xs font-semibold text-volt-400 ring-1 ring-[rgba(21,88,201,0.3)] transition hover:bg-[rgba(21,88,201,0.25)]"
-                      >
-                        {subject}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              <dl className="mt-6 grid gap-4 border-t border-[rgba(21,88,201,0.2)] pt-6 sm:grid-cols-3">
-                <div className="flex items-start gap-3">
-                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-[rgba(21,88,201,0.25)]">
-                    <GraduationCap className="h-5 w-5 text-volt-400" />
-                  </div>
-                  <div>
-                    <dt className="text-xs font-medium text-white/45">Experience</dt>
-                    <dd className="text-sm font-bold text-white">
-                      {tutor.yearsExperience ? `Year ${tutor.yearsExperience} student` : 'Not specified'}
-                    </dd>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3">
-                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-[rgba(212,255,36,0.15)]">
-                    <BookOpen className="h-5 w-5 text-volt-400" />
-                  </div>
-                  <div>
-                    <dt className="text-xs font-medium text-white/45">Sessions taught</dt>
-                    <dd className="text-sm font-bold text-white">{tutor.sessionCount}</dd>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3">
-                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-[rgba(21,88,201,0.25)]">
-                    <Wallet className="h-5 w-5 text-volt-400" />
-                  </div>
-                  <div>
-                    <dt className="text-xs font-medium text-white/45">Rate per session</dt>
-                    <dd className="text-sm font-bold text-white">{formatRate(tutor.hourlyRate)}</dd>
-                  </div>
-                </div>
-              </dl>
-            </div>
-          </section>
-
-          {tutor.availability?.some((slot) => slot.enabled) ? (
-            <section className="rounded-2xl bg-[rgba(21,88,201,0.08)] p-5 shadow-lg ring-1 ring-[rgba(21,88,201,0.3)] sm:p-8">
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="text-xl font-bold text-white">Weekly availability</h2>
-                <span className="rounded-full bg-[rgba(21,88,201,0.15)] px-3 py-1 text-xs font-semibold text-volt-400 ring-1 ring-[rgba(21,88,201,0.3)]">
-                  East Africa Time
-                </span>
-              </div>
-              <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                {WEEK_DAYS.map((day) => {
-                  const times = (tutor.availability ?? [])
-                    .filter((slot) => slot.day === day)
-                    .flatMap(expandAvailabilitySlot);
-                  return (
-                    <div
-                      key={day}
-                      className="flex items-center justify-between gap-3 rounded-xl bg-[rgba(212,255,36,0.05)] px-4 py-3 ring-1 ring-[rgba(21,88,201,0.2)]"
-                    >
-                      <span className="text-sm font-semibold text-white/90">{day}</span>
-                      <span className={`text-right text-sm ${times.length > 0 ? 'text-volt-400' : 'text-white/35'}`}>
-                        {times.length > 0 ? times.join(', ') : 'Unavailable'}
+                  {tutor.subjects.length > 0 && (
+                    <ul className="mt-4 flex flex-wrap gap-2" aria-label="Course units">
+                      {tutor.subjects.map((subject) => (
+                        <li key={subject}>
+                          <Link
+                            to={`/tutors?subject=${encodeURIComponent(subject)}`}
+                            className="inline-flex min-h-8 items-center rounded-full border border-white/20 bg-night-950/30 px-3 text-xs font-semibold text-white transition hover:border-volt-400/70 hover:text-volt-300"
+                          >
+                            {subject}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {tutor.assessedUnits?.length ? (
+                    <p className="mt-4 flex items-start gap-1.5 text-sm font-medium text-emerald-300">
+                      <BadgeCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
+                      <span>
+                        Assessed by Tutor UG: {tutor.assessedUnits.map((u) => `${u.score}% in ${u.unit}`).join(', ')}
+                        <span className="block text-xs font-normal text-white/60">A quiz on the lecture notes they teach from, separate from student ratings.</span>
                       </span>
-                    </div>
-                  );
-                })}
+                    </p>
+                  ) : null}
+                </div>
               </div>
-              <p className="mt-3 text-xs text-white/45">
-                Bookings are limited to these times. Times may be adjusted by the tutor.
-              </p>
             </section>
-          ) : null}
 
-          <section className="rounded-2xl bg-[rgba(21,88,201,0.08)] p-5 shadow-lg ring-1 ring-[rgba(21,88,201,0.3)] sm:p-8">
-            <h2 className="text-xl font-bold text-white">
-              About {firstName(tutor.fullName)}
-            </h2>
-            {tutor.bio ? (
-              <p className="mt-3 whitespace-pre-line leading-relaxed text-white/65">{tutor.bio}</p>
-            ) : (
-              <p className="mt-3 text-white/45">This tutor has not added a biography yet.</p>
-            )}
-          </section>
+            {/* Stats */}
+            <dl className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+              {stats.map((stat) => (
+                <div key={stat.label} className="glass flex min-w-0 flex-col items-start gap-3 p-4 sm:flex-row sm:items-center">
+                  <span className={`icon-tile ${stat.tile} h-10 w-10`}>
+                    <stat.icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <dt className="text-xs font-medium text-white/55">{stat.label}</dt>
+                    <dd className="num break-words font-display text-base font-bold text-white sm:text-lg">{stat.value}</dd>
+                    <dd className="truncate text-[11px] text-white/50">{stat.sub}</dd>
+                  </div>
+                </div>
+              ))}
+            </dl>
 
-          <section className="rounded-2xl bg-[rgba(21,88,201,0.08)] p-5 shadow-lg ring-1 ring-[rgba(21,88,201,0.3)] sm:p-8">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-bold text-white">Reviews ({tutor.reviewCount})</h2>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgba(212,255,36,0.1)] px-3 py-1 text-sm font-bold text-volt-400 ring-1 ring-[rgba(212,255,36,0.3)]">
-                <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-                {tutor.rating ? tutor.rating.toFixed(1) : '—'}
+            <a
+              href="#booking"
+              className="glass-strong flex min-h-14 items-center justify-between gap-3 px-5 py-3 lg:hidden"
+            >
+              <span className="min-w-0">
+                <span className="block text-xs text-white/60">Rate per session</span>
+                <span className="num font-display text-lg font-extrabold text-white">{formatUGX(tutor.hourlyRate)}<span className="text-sm font-semibold text-white/55"> / hr</span></span>
               </span>
-            </div>
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-volt-400 px-4 py-2 text-sm font-bold text-night-950">
+                Booking options <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </a>
 
-            {tutor.reviews.length === 0 ? (
-              <p className="mt-4 rounded-xl bg-[rgba(21,88,201,0.15)] p-4 text-sm text-volt-400">
-                No reviews yet. Be the first to share how your session went.
-              </p>
-            ) : (
-              <ul className="mt-5 divide-y divide-[rgba(21,88,201,0.2)]">
-                {tutor.reviews.map((review) => (
-                  <li key={review.id} className="py-5 first:pt-0 last:pb-0">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-3">
-                        <div className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-cobalt-500 to-cobalt-700 text-xs font-black text-volt-400">
-                          {getInitials(review.studentName ?? 'TutorUG learner')}
-                        </div>
-                        <div>
-                          <p className="text-sm font-bold text-white">
-                            {review.studentName ?? 'TutorUG learner'}
-                          </p>
-                          {review.createdAt && (
-                            <p className="text-xs text-white/45">{formatDate(review.createdAt)}</p>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1">
+            {hasAvailability ? (
+              <section className="glass p-5 sm:p-8">
+                <SectionHeading
+                  eyebrow="Schedule"
+                  title="Weekly availability"
+                  aside={
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-cobalt-400/30 bg-cobalt-500/15 px-3 py-1 text-xs font-semibold text-cobalt-200">
+                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                      East Africa Time
+                    </span>
+                  }
+                />
+                <AvailabilityGrid availability={tutor.availability ?? []} />
+              </section>
+            ) : null}
+
+            <section className="glass p-5 sm:p-8">
+              <SectionHeading eyebrow="Profile" title={`About ${firstName(tutor.fullName)}`} />
+              {tutor.bio ? (
+                <p className="mt-4 whitespace-pre-line text-[15px] leading-relaxed text-white/75">{tutor.bio}</p>
+              ) : (
+                <p className="mt-4 text-white/55">This tutor has not added a biography yet.</p>
+              )}
+            </section>
+
+            <section className="glass p-5 sm:p-8">
+              <SectionHeading eyebrow="What learners say" title={`Reviews (${tutor.reviewCount})`} />
+
+              {tutor.reviews.length === 0 ? (
+                <div className="mt-5 flex items-center gap-4 rounded-2xl border border-dashed border-white/10 p-5">
+                  <span className="icon-tile icon-tile-cobalt">
+                    <MessageSquareQuote className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <p className="text-sm text-white/65">
+                    No reviews yet. Be the first to share how your session went.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="mt-5 grid gap-5 rounded-2xl border border-white/5 bg-white/[0.03] p-5 sm:grid-cols-[auto_1fr] sm:items-center">
+                    <div className="text-center sm:px-4">
+                      <p className="num font-display text-5xl font-extrabold text-white">{ratingLabel}</p>
+                      <div className="mt-1 flex justify-center gap-0.5" aria-hidden="true">
                         {[1, 2, 3, 4, 5].map((n) => (
-                          <Star
-                            key={n}
-                            className={`h-4 w-4 ${
-                              n <= review.rating
-                                ? 'fill-amber-400 text-amber-400'
-                                : 'text-white/15'
-                            }`}
-                          />
+                          <Star key={n} className={`h-4 w-4 ${n <= Math.round(tutor.rating ?? 0) ? 'fill-amber-400 text-amber-400' : 'text-white/20'}`} />
                         ))}
                       </div>
+                      <p className="mt-1 text-xs text-white/55">{tutor.reviewCount} reviews</p>
                     </div>
-                    {review.comment && (
-                      <p className="mt-3 text-sm leading-relaxed text-white/65">{review.comment}</p>
-                    )}
+                    <ul className="space-y-1.5" aria-label="Rating breakdown">
+                      {ratingCounts.map(({ stars, count }) => (
+                        <li key={stars} className="flex items-center gap-3 text-xs">
+                          <span className="num w-10 shrink-0 text-white/65">{stars} star</span>
+                          <span className="h-2 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
+                            <span
+                              className="block h-full rounded-full bg-gradient-to-r from-amber-300 to-amber-500"
+                              style={{ width: `${tutor.reviews.length ? (count / tutor.reviews.length) * 100 : 0}%` }}
+                            />
+                          </span>
+                          <span className="num w-5 shrink-0 text-right text-white/55">{count}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <ul className="mt-5 space-y-3">
+                    {tutor.reviews.map((review) => (
+                      <li key={review.id} className="rounded-2xl border border-white/5 bg-white/[0.02] p-4 sm:p-5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-3">
+                            <Avatar name={review.studentName ?? 'TutorUG learner'} size="sm" className="h-10 w-10" />
+                            <div>
+                              <p className="text-sm font-bold text-white">
+                                {review.studentName ?? 'TutorUG learner'}
+                              </p>
+                              {review.createdAt && (
+                                <p className="text-xs text-white/50">{formatDate(review.createdAt)}</p>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-0.5" role="img" aria-label={`${review.rating} out of 5 stars`}>
+                            {[1, 2, 3, 4, 5].map((n) => (
+                              <Star
+                                key={n}
+                                className={`h-4 w-4 ${n <= review.rating ? 'fill-amber-400 text-amber-400' : 'text-white/20'}`}
+                                aria-hidden="true"
+                              />
+                            ))}
+                          </div>
+                        </div>
+                        {review.comment && (
+                          <p className="mt-3 text-sm leading-relaxed text-white/70">“{review.comment}”</p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </section>
+          </div>
+
+          {/* Booking sidebar */}
+          <aside id="booking" className="min-w-0 scroll-mt-24 lg:sticky lg:top-24 lg:self-start">
+            <div className="glass-strong ring-gradient p-6">
+              <p className="text-sm font-medium text-white/65">Rate per session</p>
+              <p className="mt-1 font-display text-3xl font-extrabold text-white">
+                <span className="num">{formatUGX(tutor.hourlyRate)}</span>
+                <span className="ml-1 text-base font-semibold text-white/55">/ hr</span>
+              </p>
+              <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-volt-400/30 bg-volt-400/10 px-3 py-1 text-xs font-semibold text-volt-300">
+                <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+                Payment held in escrow
+              </div>
+
+              <ol className="mt-6 space-y-3">
+                {[
+                  'Request a time that suits you',
+                  'Tutor confirms within 24 hours',
+                  'Pay securely via MTN MoMo or Airtel Money',
+                  'Funds released after your session',
+                ].map((item, index) => (
+                  <li key={item} className="flex items-start gap-3 text-sm text-white/75">
+                    <span className="num grid h-6 w-6 shrink-0 place-items-center rounded-full border border-cobalt-400/40 bg-cobalt-500/20 text-xs font-bold text-cobalt-200">
+                      {index + 1}
+                    </span>
+                    {item}
                   </li>
                 ))}
-              </ul>
-            )}
-          </section>
-        </div>
+              </ol>
 
-        <aside className="min-w-0 lg:sticky lg:top-28 lg:self-start">
-          <div className="rounded-2xl bg-[rgba(21,88,201,0.08)] p-6 shadow-lg ring-1 ring-[rgba(21,88,201,0.3)]">
-            <p className="text-sm text-white/55">Rate per session</p>
-            <p className="mt-1 text-3xl font-black text-white">{formatRate(tutor.hourlyRate)}</p>
-            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[rgba(21,88,201,0.15)] px-3 py-1 text-xs font-semibold text-volt-400 ring-1 ring-[rgba(21,88,201,0.3)]">
-              <Shield className="h-3.5 w-3.5" />
-              Payment held in escrow
-            </div>
+              {isSignedIn && !isOwnProfile && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/sessions/book/${tutor.id}`)}
+                  className="btn-sheen mt-6 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-volt-300 to-volt-400 px-6 py-3.5 font-bold text-night-950 shadow-[0_14px_32px_-12px_rgba(212,255,36,0.8)] transition duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-volt-400/40 active:translate-y-0"
+                >
+                  <CalendarClock className="h-5 w-5" aria-hidden="true" />
+                  Pay & book this tutor
+                </button>
+              )}
 
-            <div className="mt-5 space-y-3">
-              {[
-                'Request a time that suits you',
-                'Tutor confirms within 24 hours',
-                'Pay securely via MTN MoMo or Airtel Money',
-                'Funds released after your session',
-              ].map((item) => (
-                <p key={item} className="flex items-start gap-2 text-sm text-white/65">
-                  <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[rgba(21,88,201,0.25)]">
-                    <svg viewBox="0 0 20 20" className="h-3 w-3 fill-volt-400">
-                      <path d="M8 13.5l-3.5-3.5 1.4-1.4L8 10.7l5.1-5.1 1.4 1.4z" />
-                    </svg>
-                  </span>
-                  {item}
+              {!isSignedIn && (
+                <div className="mt-6 space-y-2">
+                  <Link
+                    to="/login"
+                    state={{ from: `/tutors/${tutor.id}` }}
+                    className="btn-sheen flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-volt-300 to-volt-400 px-6 py-3.5 font-bold text-night-950 shadow-[0_14px_32px_-12px_rgba(212,255,36,0.8)] transition hover:-translate-y-px"
+                  >
+                    Log in to book
+                  </Link>
+                  <Link
+                    to="/register"
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/15 px-6 py-3 font-bold text-white transition hover:border-volt-400/50 hover:bg-white/5"
+                  >
+                    Create a free account
+                  </Link>
+                </div>
+              )}
+
+              {isSignedIn && isOwnProfile && (
+                <div className="mt-6 flex gap-3 rounded-xl border border-cobalt-400/30 bg-cobalt-500/15 p-4 text-sm text-white/80">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-cobalt-200" aria-hidden="true" />
+                  This is your public profile. Update your details or availability from your dashboard.
+                </div>
+              )}
+
+              <p className="mt-4 flex items-start gap-2 rounded-xl bg-night-950/40 px-3 py-2.5 text-xs text-white/70">
+                <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-volt-400" aria-hidden="true" />
+                Paying holds the session fee in escrow and unlocks chat with this tutor.
+              </p>
+
+              <div className="divider-glow my-5" />
+
+              <div className="space-y-2.5 text-xs text-white/65">
+                <p className="flex items-center gap-2">
+                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
+                  Rated {ratingLabel} by {tutor.reviewCount} learner
+                  {tutor.reviewCount === 1 ? '' : 's'}
                 </p>
-              ))}
-            </div>
-
-            {isSignedIn && !isOwnProfile && (
-              <button
-                onClick={() => navigate(`/sessions/book/${tutor.id}`)}
-                className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-volt-400 px-6 py-3.5 font-bold text-night-950 shadow-[0_10px_28px_-10px_rgba(212,255,36,0.7)] transition-all duration-200 hover:scale-[1.01] hover:bg-volt-300 active:scale-[0.99]"
-              >
-                <CalendarClock className="h-5 w-5" />
-                Pay & book this tutor
-              </button>
-            )}
-
-            {!isSignedIn && (
-              <div className="mt-6 space-y-2">
-                <Link
-                  to="/login"
-                  state={{ from: `/tutors/${tutor.id}` }}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-volt-400 px-6 py-3.5 font-bold text-night-950 shadow-[0_10px_28px_-10px_rgba(212,255,36,0.7)] transition hover:bg-volt-300"
-                >
-                  Log in to book
-                </Link>
-                <Link
-                  to="/register"
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-volt-400/40 px-6 py-3 font-bold text-volt-400 transition hover:bg-volt-400/10"
-                >
-                  Create a free account
-                </Link>
+                <p className="flex items-center gap-2">
+                  <BookOpen className="h-3.5 w-3.5 text-volt-400" aria-hidden="true" />
+                  {tutor.sessionCount} session{tutor.sessionCount === 1 ? '' : 's'} taught on TutorUG
+                </p>
+                <p className="flex items-center gap-2">
+                  <Mail className="h-3.5 w-3.5 text-volt-400" aria-hidden="true" />
+                  Contact details shared after booking
+                </p>
               </div>
-            )}
-
-            {isSignedIn && isOwnProfile && (
-              <div className="mt-6 rounded-xl bg-[rgba(212,255,36,0.1)] p-4 text-sm text-amber-900 ring-1 ring-[rgba(212,255,36,0.3)]">
-                This is your public profile. Update your details or availability from your dashboard.
-              </div>
-            )}
-
-            <p className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-xs text-white/85">
-              Paying holds the session fee in escrow and unlocks chat with this tutor.
-            </p>
-
-            <div className="mt-6 space-y-2 border-t border-[rgba(21,88,201,0.2)] pt-4 text-xs text-white/55">
-              <p className="flex items-center gap-2">
-                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                Rated {tutor.rating ? tutor.rating.toFixed(1) : '—'} by {tutor.reviewCount} learner
-                {tutor.reviewCount === 1 ? '' : 's'}
-              </p>
-              <p className="flex items-center gap-2">
-                <BookOpen className="h-3.5 w-3.5 text-volt-400" />
-                {tutor.sessionCount} session{tutor.sessionCount === 1 ? '' : 's'} taught on TutorUG
-              </p>
-              <p className="flex items-center gap-2">
-                <Mail className="h-3.5 w-3.5 text-volt-400" />
-                Contact details shared after booking
-              </p>
             </div>
-          </div>
-        </aside>
+          </aside>
+        </div>
       </div>
-    </Shell>
+    </AppShell>
   );
 }

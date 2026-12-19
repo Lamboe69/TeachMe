@@ -38,22 +38,22 @@ export function Field({
     <div className={cn('space-y-1.5', className)}>
       <label
         htmlFor={htmlFor}
-        className={cn('block text-sm font-medium', dark ? 'text-white/80' : 'text-ink-800')}
+        className={cn('block text-sm', dark ? 'font-semibold text-white/85' : 'font-medium text-ink-800')}
       >
         {label}
         {required ? (
-          <span className={cn('ml-0.5', dark ? 'text-red-300' : 'text-red-600')} aria-hidden="true">
+          <span className={cn('ml-0.5', dark ? 'text-volt-400' : 'text-red-600')} aria-hidden="true">
             *
           </span>
         ) : null}
         {optional ? (
-          <span className={cn('ml-1 font-normal', dark ? 'text-white/30' : 'text-ink-400')}>
+          <span className={cn('ml-1 font-normal', dark ? 'text-white/45' : 'text-ink-400')}>
             (optional)
           </span>
         ) : null}
       </label>
       {hint ? (
-        <p id={`${htmlFor}-hint`} className={cn('text-xs', dark ? 'text-white/40' : 'text-ink-500')}>
+        <p id={`${htmlFor}-hint`} className={cn('text-xs', dark ? 'text-white/50' : 'text-ink-500')}>
           {hint}
         </p>
       ) : null}
@@ -61,7 +61,10 @@ export function Field({
       {error ? (
         <p
           id={`${htmlFor}-error`}
-          className={cn('flex items-start gap-1.5 text-sm', dark ? 'text-red-300' : 'text-red-600')}
+          className={cn(
+            'flex items-start gap-1.5 text-sm',
+            dark ? 'animate-rise font-medium text-rose-300' : 'text-red-600',
+          )}
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
@@ -78,16 +81,18 @@ function describedBy(id: string, hint?: string, error?: string): string | undefi
 
 const inputBase =
   'block w-full rounded-xl border px-4 py-3 text-sm shadow-sm transition duration-200 ' +
-  'focus:outline-none focus:ring-2 disabled:cursor-not-allowed';
+  'focus:outline-none disabled:cursor-not-allowed';
 
 const inputTheme = (dark: boolean, error?: string) => {
   if (dark) {
     return cn(
-      'text-white placeholder:text-white/30 scheme-dark',
+      // "field-dark" look: deep inset well, hairline border, cobalt focus halo.
+      'rounded-[0.875rem] text-[0.9375rem] text-white placeholder:text-white/35 scheme-dark',
+      'shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)] focus:ring-4',
       error
-        ? 'border-red-500/60 bg-red-500/5 focus:border-red-400 focus:ring-red-500/20'
-        : 'border-[rgba(21,88,201,0.45)] bg-[rgba(21,88,201,0.08)] focus:border-[#1558C9] focus:ring-[rgba(21,88,201,0.25)] focus:bg-[rgba(21,88,201,0.12)]',
-      'disabled:opacity-40',
+        ? 'border-rose-400/60 bg-rose-500/[0.07] hover:border-rose-400/80 focus:border-rose-400 focus:ring-rose-400/20'
+        : 'border-white/10 bg-[rgba(3,4,7,0.55)] hover:border-white/20 focus:border-cobalt-400 focus:bg-[rgba(3,4,7,0.75)] focus:ring-[rgba(95,143,255,0.18)]',
+      'disabled:opacity-40 disabled:hover:border-white/10',
     );
   }
   return cn(
@@ -95,6 +100,7 @@ const inputTheme = (dark: boolean, error?: string) => {
     error
       ? 'border-red-400 focus:border-red-500 focus:ring-red-100'
       : 'border-ink-300 focus:border-brand-500 focus:ring-brand-100',
+    'focus:ring-2',
     'disabled:bg-ink-100 disabled:text-ink-500',
   );
 };
@@ -198,7 +204,9 @@ export function PasswordInput({
           onClick={() => setVisible((current) => !current)}
           className={cn(
             'absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl transition',
-            dark ? 'text-white/40 hover:text-white' : 'text-ink-500 hover:text-ink-800',
+            dark
+              ? 'text-white/45 hover:text-white focus-visible:text-white focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-volt-400'
+              : 'text-ink-500 hover:text-ink-800',
           )}
           aria-label={visible ? 'Hide password' : 'Show password'}
           aria-pressed={visible}
@@ -347,7 +355,11 @@ export function Select({
         <ChevronDown
           className={cn(
             'pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 transition-colors',
-            disabled ? 'text-white/20' : error ? 'text-red-400' : 'text-[#1558C9]',
+            disabled
+              ? dark ? 'text-white/20' : 'text-ink-300'
+              : error
+                ? dark ? 'text-rose-300' : 'text-red-400'
+                : dark ? 'text-cobalt-300' : 'text-[#1558C9]',
           )}
           aria-hidden="true"
         />

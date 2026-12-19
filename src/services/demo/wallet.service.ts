@@ -1,8 +1,7 @@
-import { PLATFORM_FEE_PERCENT } from '@/app/config';
 import { throwAppError } from '@/utils/apiError';
 import type { Session, Wallet, WalletTransaction, WalletTransactionType } from '@/types';
 import type { TopUpRequest, WithdrawRequest } from '@/types/api';
-import { createId, findUserById, getDb, saveDb } from './db';
+import { createId, currentFeePercent, findUserById, getDb, saveDb } from './db';
 
 /** Simulated mobile money latency so pending states are visible. */
 function delay(ms = 600): Promise<void> {
@@ -19,7 +18,7 @@ function currentUserId(): string {
   return db.currentUserId;
 }
 
-function ensureWallet(userId: string): Wallet {
+export function ensureWallet(userId: string): Wallet {
   const db = getDb();
   const existing = db.wallets[userId];
   if (existing) return existing;
@@ -42,7 +41,7 @@ export function lookupWallet(userId: string): Wallet | null {
   return db.wallets[userId] ?? null;
 }
 
-function record(
+export function record(
   userId: string,
   type: WalletTransactionType,
   amount: number,
@@ -181,7 +180,9 @@ export function holdSessionFunds(session: Session): void {
     );
   }
 
-  const fee = Math.round((amount * PLATFORM_FEE_PERCENT) / 100);
+  // New bookings use the admin-configured fee; the escrow snapshots it.
+  const feePercent = currentFeePercent();
+  const fee = Math.round((amount * feePercent) / 100);
   const tutorNet = Math.max(0, amount - fee);
 
   const tutor = findUserById(session.tutor.id);
@@ -202,6 +203,7 @@ export function holdSessionFunds(session: Session): void {
     amount,
     status: 'HELD',
     createdAt: new Date().toISOString(),
+    feePercent,
   };
 
   record(
@@ -221,7 +223,8 @@ export function releaseSessionEarnings(session: Session): void {
   const escrow = db.escrows[session.id];
   if (!escrow || escrow.status !== 'HELD') return;
 
-  const fee = Math.round((escrow.amount * PLATFORM_FEE_PERCENT) / 100);
+  const feePercent = escrow.feePercent ?? currentFeePercent();
+  const fee = Math.round((escrow.amount * feePercent) / 100);
   const tutorNet = Math.max(0, escrow.amount - fee);
 
   const studentWallet = ensureWallet(escrow.studentId);
@@ -244,7 +247,7 @@ export function releaseSessionEarnings(session: Session): void {
   const platformWallet = ensureWallet('admin-001');
   platformWallet.availableBalance += fee;
   platformWallet.updatedAt = new Date().toISOString();
-  record('admin-001', 'SESSION_EARNING', fee, platformWallet.availableBalance,
+  record('admin-001', 'PLATFORM_FEE', fee, platformWallet.availableBalance,
     `Platform fee · ${session.subject} session`, session.id);
 
   escrow.status = 'RELEASED';
@@ -254,7 +257,7 @@ export function releaseSessionEarnings(session: Session): void {
     'SESSION_EARNING',
     tutorNet,
     tutorWallet.availableBalance + debtCollected,
-    `${session.subject} session earnings after ${PLATFORM_FEE_PERCENT}% TutorUG fee`,
+    `${session.subject} session earnings after ${feePercent}% TutorUG fee`,
     session.id,
   );
 
@@ -278,7 +281,8 @@ export function refundSessionFunds(session: Session): void {
   const escrow = db.escrows[session.id];
   if (!escrow || escrow.status !== 'HELD') return;
 
-  const fee = Math.round((escrow.amount * PLATFORM_FEE_PERCENT) / 100);
+  const feePercent = escrow.feePercent ?? currentFeePercent();
+  const fee = Math.round((escrow.amount * feePercent) / 100);
   const tutorNet = Math.max(0, escrow.amount - fee);
 
   const studentWallet = ensureWallet(escrow.studentId);
@@ -312,7 +316,8 @@ export function cancelWithPenalty(
   const escrow = db.escrows[session.id];
   if (!escrow || escrow.status !== 'HELD') return;
 
-  const fee = Math.round((escrow.amount * PLATFORM_FEE_PERCENT) / 100);
+  const feePercent = escrow.feePercent ?? currentFeePercent();
+  const fee = Math.round((escrow.amount * feePercent) / 100);
   const tutorNet = Math.max(0, escrow.amount - fee);
   const graceSuffix = isFirstTimeGrace ? ' (first-time 50% grace applied)' : '';
   const now = new Date().toISOString();
@@ -340,7 +345,7 @@ export function cancelWithPenalty(
     platformWallet.availableBalance += platformCut;
     platformWallet.updatedAt = now;
     if (platformCut > 0)
-      record('admin-001', 'CANCELLATION_PENALTY', platformCut, platformWallet.availableBalance,
+      record('admin-001', 'PLATFORM_FEE', platformCut, platformWallet.availableBalance,
         `Platform cut · tutor cancellation penalty · ${session.subject}`, session.id);
 
     record(escrow.studentId, 'REFUND', escrow.amount + studentBonus, studentWallet.availableBalance,
@@ -363,7 +368,7 @@ export function cancelWithPenalty(
     platformWallet.availableBalance += platformCut;
     platformWallet.updatedAt = now;
     if (platformCut > 0)
-      record('admin-001', 'CANCELLATION_PENALTY', platformCut, platformWallet.availableBalance,
+      record('admin-001', 'PLATFORM_FEE', platformCut, platformWallet.availableBalance,
         `Platform cut · student cancellation penalty · ${session.subject}`, session.id);
 
     record(escrow.studentId, 'REFUND', refundToStudent, studentWallet.availableBalance,

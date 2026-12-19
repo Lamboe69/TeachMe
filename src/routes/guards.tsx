@@ -3,6 +3,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { LoadingState } from '@/components/ui/Spinner';
 import type { UserRole } from '@/types';
+import { homePathFor, safeRedirectPath } from '@/utils/rolePaths';
 
 /**
  * Blocks a route until we know who is signed in.
@@ -86,6 +87,7 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
 /** Sends already-signed-in users away from the login / register pages. */
 export function PublicOnly({ children }: { children: ReactNode }) {
   const { status, user } = useAuth();
+  const location = useLocation();
 
   if (status === 'loading') {
     return (
@@ -96,12 +98,8 @@ export function PublicOnly({ children }: { children: ReactNode }) {
   }
 
   if (status === 'authenticated' && user) {
-    const dest = user.role === 'ADMIN'
-      ? '/admin'
-      : user.role === 'TUTOR'
-        ? '/tutor/dashboard'
-        : '/student/dashboard';
-    return <Navigate to={dest} replace />;
+    const from = safeRedirectPath((location.state as { from?: unknown } | null)?.from);
+    return <Navigate to={from ?? homePathFor(user.role)} replace />;
   }
 
   return <>{children}</>;

@@ -144,12 +144,424 @@
 }
 
 @layer components {
+  /* Admin console ("command center"): light, premium back office, distinct from the student/tutor app. */
+  .admin-card {
+    background: #ffffff;
+    border: 1px solid rgba(226, 232, 240, 0.7);
+    border-radius: 1rem;
+    box-shadow:
+      0 1px 2px rgba(16, 24, 40, 0.04),
+      0 8px 24px -12px rgba(16, 24, 40, 0.08);
+  }
+  .admin-input {
+    height: 2.5rem;
+    width: 100%;
+    border-radius: 0.75rem;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    padding: 0 0.75rem;
+    font-size: 0.875rem;
+    color: #0f172a;
+    outline: none;
+    transition:
+      border-color 120ms ease,
+      box-shadow 120ms ease;
+  }
+  .admin-input::placeholder {
+    color: #94a3b8;
+  }
+  textarea.admin-input {
+    height: auto;
+    padding: 0.625rem 0.75rem;
+    line-height: 1.5;
+  }
+  .admin-input:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12);
+  }
+  .admin-label {
+    display: block;
+    margin-bottom: 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: #334155;
+  }
+  .admin-shimmer {
+    background: linear-gradient(90deg, #e9edf5 0%, #f4f6fb 50%, #e9edf5 100%);
+    background-size: 200% 100%;
+    animation: admin-shimmer 1.4s ease-in-out infinite;
+  }
+  .admin-sidebar {
+    background:
+      radial-gradient(120% 60% at 0% 0%, rgba(37, 99, 235, 0.28) 0%, transparent 60%),
+      radial-gradient(90% 50% at 100% 100%, rgba(124, 58, 237, 0.18) 0%, transparent 60%),
+      linear-gradient(180deg, #0b1220 0%, #121c3d 100%);
+  }
+  .admin-hero {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 55%, #7c3aed 100%);
+  }
+  .admin-hero::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+    background-size: 28px 28px;
+    mask-image: radial-gradient(120% 90% at 100% 0%, #000 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .admin-hero::after {
+    content: '';
+    position: absolute;
+    right: -10%;
+    top: -40%;
+    width: 50%;
+    aspect-ratio: 1;
+    border-radius: 9999px;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.22) 0%, transparent 65%);
+    pointer-events: none;
+  }
+  .admin-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .admin-scroll::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.35);
+    border-radius: 9999px;
+  }
+  .admin-fade-in {
+    animation: admin-fade-in 160ms ease-out both;
+  }
+  .admin-pop-in {
+    animation: admin-pop-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  }
+  .admin-slide-in {
+    animation: admin-slide-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  @keyframes admin-shimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
+  @keyframes admin-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes admin-pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.98);
+    }
+  }
+  @keyframes admin-slide-in {
+    from {
+      transform: translateX(-100%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .admin-shimmer,
+    .admin-fade-in,
+    .admin-pop-in,
+    .admin-slide-in {
+      animation: none;
+    }
+  }
+
   .container-page {
     @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
   }
 
   .container-narrow {
     @apply mx-auto w-full max-w-3xl px-4 sm:px-6 lg:px-8;
+  }
+
+  /* ── "Midnight aurora" design layer ─────────────────────────────────────
+   * Shared surfaces for the student/tutor app and public pages. Pages should
+   * reach for these instead of hand-rolled rgba() styles so everything reads
+   * as one system: glass cards on an ambient night sky, cobalt light, volt
+   * accents.
+   * ------------------------------------------------------------------- */
+
+  /* Ambient page background: two soft aurora lights + a fading dot grid. */
+  .app-ambient {
+    position: relative;
+    isolation: isolate;
+    background-color: #070a12;
+  }
+  .app-ambient::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(60rem 36rem at 12% -8%, rgba(21, 88, 201, 0.28), transparent 60%),
+      radial-gradient(44rem 30rem at 100% 0%, rgba(95, 143, 255, 0.12), transparent 60%),
+      radial-gradient(40rem 28rem at 90% 105%, rgba(212, 255, 36, 0.07), transparent 60%);
+  }
+  .app-ambient::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: radial-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px);
+    background-size: 26px 26px;
+    mask-image: linear-gradient(180deg, black 0%, transparent 55%);
+  }
+
+  /* Glass card: the default surface for content. */
+  .glass {
+    position: relative;
+    border-radius: 1.25rem;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.015) 100%),
+      rgba(13, 21, 38, 0.72);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      0 24px 48px -28px rgba(0, 0, 0, 0.9);
+    backdrop-filter: blur(14px);
+  }
+  /* Stronger variant for primary panels and sticky sidebars. */
+  .glass-strong {
+    position: relative;
+    border-radius: 1.25rem;
+    border: 1px solid rgba(95, 143, 255, 0.22);
+    background:
+      linear-gradient(160deg, rgba(21, 88, 201, 0.22) 0%, rgba(21, 88, 201, 0.06) 55%, rgba(13, 21, 38, 0.8) 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 30px 60px -30px rgba(0, 0, 0, 0.95);
+    backdrop-filter: blur(16px);
+  }
+  /* Interactive cards lift and pick up cobalt light on hover. */
+  .glass-hover {
+    transition:
+      transform 0.25s cubic-bezier(0.22, 0.8, 0.24, 1),
+      border-color 0.25s,
+      box-shadow 0.25s;
+  }
+  .glass-hover:hover {
+    transform: translateY(-3px);
+    border-color: rgba(95, 143, 255, 0.4);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 30px 60px -28px rgba(21, 88, 201, 0.55);
+  }
+
+  /* 1px gradient border (cobalt -> volt) for featured items. */
+  .ring-gradient {
+    position: relative;
+  }
+  .ring-gradient::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(135deg, rgba(95, 143, 255, 0.9), rgba(212, 255, 36, 0.7) 60%, rgba(95, 143, 255, 0.2));
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  /* Hero banner for page tops: deep cobalt with mesh highlights and grid. */
+  .hero-panel {
+    position: relative;
+    overflow: hidden;
+    border-radius: 1.5rem;
+    border: 1px solid rgba(147, 182, 255, 0.25);
+    background:
+      radial-gradient(28rem 18rem at 100% 0%, rgba(212, 255, 36, 0.16), transparent 65%),
+      radial-gradient(30rem 20rem at 0% 100%, rgba(95, 143, 255, 0.35), transparent 60%),
+      linear-gradient(135deg, #1558c9 0%, #0d3d8a 48%, #0b1f4a 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.15),
+      0 30px 70px -30px rgba(21, 88, 201, 0.7);
+  }
+  .hero-panel::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+    background-size: 36px 36px;
+    mask-image: radial-gradient(ellipse at 80% 20%, black 0%, transparent 70%);
+  }
+  .hero-panel > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Small uppercase label above headings. */
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-volt-400);
+  }
+  .eyebrow::before {
+    content: '';
+    height: 2px;
+    width: 1.25rem;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, var(--color-volt-400), transparent);
+  }
+
+  /* Pills for filters, tags and subjects. */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.04);
+    padding: 0.375rem 0.875rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.72);
+    transition: all 0.2s;
+  }
+  .chip:hover {
+    border-color: rgba(95, 143, 255, 0.45);
+    color: #fff;
+    background: rgba(21, 88, 201, 0.18);
+  }
+  .chip-active,
+  .chip[aria-pressed='true'] {
+    border-color: transparent;
+    background: var(--color-volt-400);
+    color: var(--color-night-950);
+    box-shadow: 0 8px 22px -10px rgba(212, 255, 36, 0.7);
+  }
+  /* Compact subject tag. */
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 0.5rem;
+    border: 1px solid rgba(95, 143, 255, 0.3);
+    background: rgba(21, 88, 201, 0.16);
+    padding: 0.125rem 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-cobalt-200);
+  }
+
+  /* Rounded-square icon holders, tinted per meaning. */
+  .icon-tile {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    height: 2.75rem;
+    width: 2.75rem;
+    border-radius: 0.875rem;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+  .icon-tile-cobalt {
+    background: linear-gradient(135deg, rgba(95, 143, 255, 0.35), rgba(21, 88, 201, 0.15));
+    color: var(--color-cobalt-200);
+  }
+  .icon-tile-volt {
+    background: linear-gradient(135deg, rgba(212, 255, 36, 0.25), rgba(212, 255, 36, 0.06));
+    color: var(--color-volt-400);
+  }
+  .icon-tile-emerald {
+    background: linear-gradient(135deg, rgba(52, 211, 153, 0.28), rgba(16, 185, 129, 0.06));
+    color: #6ee7b7;
+  }
+  .icon-tile-amber {
+    background: linear-gradient(135deg, rgba(251, 191, 36, 0.28), rgba(245, 158, 11, 0.06));
+    color: #fcd34d;
+  }
+  .icon-tile-rose {
+    background: linear-gradient(135deg, rgba(251, 113, 133, 0.28), rgba(244, 63, 94, 0.06));
+    color: #fda4af;
+  }
+  .icon-tile-violet {
+    background: linear-gradient(135deg, rgba(167, 139, 250, 0.3), rgba(139, 92, 246, 0.06));
+    color: #c4b5fd;
+  }
+
+  /* Hairline divider that glows in the middle. */
+  .divider-glow {
+    height: 1px;
+    border: 0;
+    background: linear-gradient(90deg, transparent, rgba(95, 143, 255, 0.45), transparent);
+  }
+
+  /* A light sweep across primary buttons on hover. */
+  .btn-sheen {
+    position: relative;
+    overflow: hidden;
+  }
+  .btn-sheen::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -60%;
+    width: 40%;
+    transform: skewX(-20deg);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+    transition: left 0.6s ease;
+    pointer-events: none;
+  }
+  .btn-sheen:hover::after {
+    left: 130%;
+  }
+
+  /* Dark form field used by pages that do not use the Form components. */
+  .field-dark {
+    width: 100%;
+    border-radius: 0.875rem;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(3, 4, 7, 0.55);
+    padding: 0.7rem 0.95rem;
+    font-size: 0.9375rem;
+    color: #fff;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+  }
+  .field-dark::placeholder {
+    color: rgba(255, 255, 255, 0.35);
+  }
+  .field-dark:focus {
+    border-color: var(--color-cobalt-400);
+    background: rgba(3, 4, 7, 0.75);
+    box-shadow: 0 0 0 4px rgba(95, 143, 255, 0.18);
+  }
+
+  /* Skeleton shimmer for loading states. */
+  .shimmer {
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.1) 50%, rgba(255, 255, 255, 0.04) 100%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 200% 0;
+    }
+    to {
+      background-position: -200% 0;
+    }
   }
 
   /* Decorative dotted background used on the landing hero */
@@ -162,6 +574,10 @@
 @layer utilities {
   .no-scrollbar::-webkit-scrollbar {
     display: none;
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
   }
 
   .no-scrollbar {

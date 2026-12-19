@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { registerSchema, loginSchema, feedbackSchema, profileSchema } from '@/utils/schemas';
 import { buildBookingSchema } from '@/utils/schemas';
+import { toDateInputValue } from '@/utils/format';
 import { getSessionActions, isPast, isUpcoming } from '@/utils/sessionPermissions';
 import type { Session, User } from '@/types';
 
@@ -74,24 +75,28 @@ describe('schemas', () => {
 });
 
 describe('buildBookingSchema', () => {
+  // Dates are derived from `today` so the suite never goes stale.
   const today = new Date(2026, 5, 1);
+  const dayOffset = (days: number) =>
+    toDateInputValue(new Date(today.getFullYear(), today.getMonth(), today.getDate() + days));
+  const base = { subject: 'Math', time: '09:00', durationMinutes: 60 };
 
   it('rejects dates before today', () => {
     const schema = buildBookingSchema(today);
-    const result = schema.safeParse({ subject: 'Math', date: '2026-05-31', time: '09:00' });
+    const result = schema.safeParse({ ...base, date: dayOffset(-1) });
     expect(result.success).toBe(false);
   });
 
   it('accepts today and a future date', () => {
     const schema = buildBookingSchema(today);
-    expect(schema.safeParse({ subject: 'Math', date: '2026-06-01', time: '09:00' }).success).toBe(true);
-    expect(schema.safeParse({ subject: 'Math', date: '2026-06-01', time: '15:30' }).success).toBe(true);
+    expect(schema.safeParse({ ...base, date: dayOffset(0) }).success).toBe(true);
+    expect(schema.safeParse({ ...base, date: dayOffset(14), time: '15:30' }).success).toBe(true);
   });
 
   it('accepts any hh:mm time string (range is enforced server-side)', () => {
     const schema = buildBookingSchema(today);
-    expect(schema.safeParse({ subject: 'Math', date: '2026-06-01', time: '15:30' }).success).toBe(true);
-    expect(schema.safeParse({ subject: 'Math', date: '2026-06-01', time: '15' }).success).toBe(false);
+    expect(schema.safeParse({ ...base, date: dayOffset(1), time: '15:30' }).success).toBe(true);
+    expect(schema.safeParse({ ...base, date: dayOffset(1), time: '15' }).success).toBe(false);
   });
 });
 
@@ -118,6 +123,10 @@ describe('sessionPermissions', () => {
       cancelledBy: null,
       cancellationReason: null,
       mutualCancelRequestedBy: null,
+      disputedBy: null,
+      disputedAt: null,
+      disputeReason: null,
+      disputeResolution: null,
       createdAt: null,
       updatedAt: null,
       ...overrides,

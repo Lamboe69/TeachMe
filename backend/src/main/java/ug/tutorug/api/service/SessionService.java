@@ -11,7 +11,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import ug.tutorug.api.chat.ChatWebSocketHandler;
 import ug.tutorug.api.config.AppProperties;
 import ug.tutorug.api.domain.AvailabilitySlot;
@@ -30,6 +33,7 @@ import ug.tutorug.api.dto.response.SessionResponse;
 import ug.tutorug.api.error.ApiException;
 import ug.tutorug.api.repository.SessionMessageRepository;
 import ug.tutorug.api.repository.SessionRepository;
+import ug.tutorug.api.repository.TutorProfileRepository;
 import ug.tutorug.api.repository.UserRepository;
 import ug.tutorug.api.repository.WalletRepository;
 import ug.tutorug.api.security.CurrentUser;
@@ -54,7 +58,13 @@ public class SessionService {
             SessionStatus.ACCEPTED, List.of(SessionStatus.COMPLETED, SessionStatus.CANCELLED),
             SessionStatus.COMPLETED, List.of(),
             SessionStatus.CANCELLED, List.of(),
-            SessionStatus.REJECTED, List.of());
+            SessionStatus.REJECTED, List.of(),
+            // Disputes are resolved only by an admin (AdminService.resolveDispute).
+            SessionStatus.DISPUTED, List.of());
+
+    /** Bookable lengths: 30 minutes to 4 hours, in 15-minute steps. */
+    private static final int MIN_DURATION_MINUTES = 30;
+    private static final int MAX_DURATION_MINUTES = 240;
 
     private final SessionRepository sessionRepository;
     private final SessionMessageRepository messageRepository;
@@ -66,6 +76,9 @@ public class SessionService {
     private final AppProperties properties;
     private final JwtService jwtService;
     private final ChatWebSocketHandler chatWebSocketHandler;
+    private final TutorProfileRepository tutorProfileRepository;
+    private final NotificationService notificationService;
+    private final TransactionTemplate transactionTemplate;
 
     public SessionService(
             SessionRepository sessionRepository,
@@ -77,7 +90,12 @@ public class SessionService {
             DtoMapper dtoMapper,
             AppProperties properties,
             JwtService jwtService,
-            ChatWebSocketHandler chatWebSocketHandler) {
+            ChatWebSocketHandler chatWebSocketHandler,
+            TutorProfileRepository tutorProfileRepository,
+            NotificationService notificationService,
+            PlatformTransactionManager transactionManager) {
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.sessionRepository = sessionRepository;
         this.messageRepository = messageRepository;
         this.userRepository = userRepository;
@@ -88,6 +106,8 @@ public class SessionService {
         this.properties = properties;
         this.jwtService = jwtService;
         this.chatWebSocketHandler = chatWebSocketHandler;
+        this.tutorProfileRepository = tutorProfileRepository;
+        this.notificationService = notificationService;
     }
 
     // ── queries ──────────────────────────────────────────────────────────────
@@ -150,7 +170,9 @@ public class SessionService {
         User student = currentUser.requireUser();
 
         User tutor = userRepository.findById(request.tutorId())
-                .filter(u -> u.getRole() == UserRole.TUTOR)
+                .filter(u -> u.getRole() == UserRole.TUTOR && !u.isSuspended())
+                // Nobody can be booked before an admin has verified them.
+                .filter(u -> u.getTutorProfile() != null && u.getTutorProfile().isVerified())
                 .orElseThrow(() -> ApiException.notFound("We could not find that tutor."));
 
         if (tutor.getId().equals(student.getId())) {
@@ -195,10 +217,19 @@ public class SessionService {
                     "You already have a pending request for that tutor at that time.");
         }
 
-        int duration = request.durationMinutes() != null && request.durationMinutes() > 0
-                ? request.durationMinutes() : 60;
+        int duration = request.durationMinutes() == null ? 60 : request.durationMinutes();
+        if (duration < MIN_DURATION_MINUTES || duration > MAX_DURATION_MINUTES || duration % 15 != 0) {
+            throw ApiException.badRequest("Choose a session length between 30 minutes and 4 hours.",
+                    "durationMinutes", "Choose a session length between 30 minutes and 4 hours.");
+        }
+        long fee = computeFee(profile.getHourlyRate(), duration);
+        if (fee <= 0) {
+            throw ApiException.badRequest(
+                    "This tutor has not set their hourly rate yet, so they cannot be booked.",
+                    "tutorId", "This tutor has not set their hourly rate yet.");
+        }
         LocalDateTime slotEnd = scheduled.plusMinutes(duration);
-        if (sessionRepository.tutorHasOverlap(tutor.getId(), scheduled, slotEnd)) {
+        if (sessionRepository.tutorHasOverlap(tutor.getId(), scheduled, slotEnd, "")) {
             throw ApiException.conflict(
                     "That tutor already has an accepted session at that time. Please choose a different slot.");
         }
@@ -211,13 +242,13 @@ public class SessionService {
         session.setDurationMinutes(duration);
         session.setStatus(SessionStatus.REQUESTED);
         session.setMessage(blankToNull(request.message()));
-        session.setFee(computeFee(profile.getHourlyRate(), duration));
+        session.setFee(fee);
         session.setCreatedAt(Instant.now());
         session.setUpdatedAt(Instant.now());
         sessionRepository.save(session);
 
         walletService.holdSessionFunds(session);
-
+        notificationService.sessionRequested(session);
         return dtoMapper.toSession(session);
     }
 
@@ -276,11 +307,31 @@ public class SessionService {
             return handleCancel(session, actor, isTutor, reason, cancellationReason);
         }
 
+        if (next == SessionStatus.ACCEPTED) {
+            if (session.getScheduledAt() != null
+                    && !session.getScheduledAt().isAfter(LocalDateTime.now(zone()))) {
+                throw ApiException.conflict(
+                        "This request's start time has already passed, so it can no longer be accepted.");
+            }
+            // Serialise accept decisions for this tutor, then make sure the slot is still free.
+            tutorProfileRepository.lockById(session.getTutor().getId());
+            int duration = session.getDurationMinutes() == null ? 60 : session.getDurationMinutes();
+            if (sessionRepository.tutorHasOverlap(session.getTutor().getId(), session.getScheduledAt(),
+                    session.getScheduledAt().plusMinutes(duration), session.getId())) {
+                throw ApiException.conflict(
+                        "You already have an accepted session that overlaps this time. "
+                                + "Decline this request or cancel the other session first.");
+            }
+        }
+
         // ACCEPTED or REJECTED
         session.setStatus(next);
         session.setUpdatedAt(Instant.now());
         if (next == SessionStatus.REJECTED) {
             walletService.refundSessionFunds(session);
+            notificationService.sessionRejected(session);
+        } else {
+            notificationService.sessionAccepted(session);
         }
         sessionRepository.save(session);
         return dtoMapper.toSession(session);
@@ -327,6 +378,7 @@ public class SessionService {
             session.setUpdatedAt(now);
             sessionRepository.save(session);
             walletService.refundSessionFunds(session);
+            notificationService.mutualCancelAgreed(session);
             return dtoMapper.toSession(session);
         }
 
@@ -335,6 +387,53 @@ public class SessionService {
         session.setMutualCancelRequestedAt(now);
         session.setUpdatedAt(now);
         sessionRepository.save(session);
+        notificationService.mutualCancelRequested(session, actor.getId());
+        return dtoMapper.toSession(session);
+    }
+
+    // ── disputes ─────────────────────────────────────────────────────────────
+
+    /**
+     * Either participant can dispute an accepted session once its start time
+     * has passed and before it is settled, e.g. "the tutor never showed up but
+     * confirmed anyway". The fee stays in escrow, automatic settlement skips
+     * the session, and an admin decides who gets paid.
+     */
+    @Transactional
+    public SessionResponse raiseDispute(String id, String reason) {
+        User actor = currentUser.requireUser();
+        TutoringSession session = requireParticipant(id, actor);
+
+        if (session.getStatus() == SessionStatus.DISPUTED) {
+            throw ApiException.conflict("This session is already under review.");
+        }
+        if (session.getStatus() != SessionStatus.ACCEPTED) {
+            throw ApiException.conflict("Only an accepted session that has not been settled can be disputed.");
+        }
+        if (session.getScheduledAt() != null
+                && session.getScheduledAt().isAfter(LocalDateTime.now(zone()))) {
+            throw ApiException.badRequest(
+                    "You can report a problem once the session start time has passed. "
+                            + "Before then, cancel or request a mutual cancellation instead.");
+        }
+        String text = reason == null ? "" : reason.trim();
+        if (text.length() < 10) {
+            throw ApiException.badRequest("Tell us what went wrong (at least 10 characters).",
+                    "reason", "Tell us what went wrong (at least 10 characters).");
+        }
+        if (text.length() > 1000) {
+            throw ApiException.badRequest("Keep the description under 1,000 characters.",
+                    "reason", "Keep the description under 1,000 characters.");
+        }
+
+        Instant now = Instant.now();
+        session.setStatus(SessionStatus.DISPUTED);
+        session.setDisputedBy(actor.getId());
+        session.setDisputedAt(now);
+        session.setDisputeReason(text);
+        session.setUpdatedAt(now);
+        sessionRepository.save(session);
+        notificationService.sessionDisputed(session, actor.getId());
         return dtoMapper.toSession(session);
     }
 
@@ -360,6 +459,11 @@ public class SessionService {
     public MessageResponse sendMessage(String sessionId, String body) {
         User user = currentUser.requireUser();
         TutoringSession session = requireParticipant(sessionId, user);
+
+        if (session.getStatus() == SessionStatus.CANCELLED
+                || session.getStatus() == SessionStatus.REJECTED) {
+            throw ApiException.conflict("This session is closed, so new messages cannot be sent.");
+        }
 
         String text = body == null ? "" : body.trim();
         if (text.isEmpty()) {
@@ -397,92 +501,210 @@ public class SessionService {
      * </ul>
      */
     @Scheduled(fixedDelay = 3_600_000) // every hour
-    @Transactional
     public void expireNoShowSessions() {
-        expireStaleRequests();
-        expireUnconfirmedAcceptedSessions();
+        LocalDateTime now = LocalDateTime.now(zone());
+        LocalDateTime acceptedCutoff = LocalDateTime.ofInstant(
+                Instant.now().minus(NO_SHOW_EXPIRY_HOURS, ChronoUnit.HOURS), zone());
+
+        List<String> staleRequests = idsOf(SessionStatus.REQUESTED, now);
+        List<String> unconfirmed = idsOf(SessionStatus.ACCEPTED, acceptedCutoff);
+
+        // Each session settles in its own transaction: one conflict (for example a
+        // user acting on that session right now) is retried next hour instead of
+        // rolling back every other settlement in the run.
+        for (String sessionId : staleRequests) {
+            settleSafely(sessionId, () -> expireStaleRequest(sessionId, now));
+        }
+        for (String sessionId : unconfirmed) {
+            settleSafely(sessionId, () -> settleUnconfirmedAccepted(sessionId, acceptedCutoff));
+        }
     }
 
-    private void expireStaleRequests() {
-        LocalDateTime now = LocalDateTime.now(zone());
+    private List<String> idsOf(SessionStatus status, LocalDateTime before) {
+        List<String> ids = transactionTemplate.execute(tx -> sessionRepository
+                .findByStatusAndScheduledAtBefore(status, before).stream()
+                .map(TutoringSession::getId)
+                .toList());
+        return ids == null ? List.of() : ids;
+    }
+
+    private void settleSafely(String sessionId, Runnable work) {
+        try {
+            transactionTemplate.executeWithoutResult(tx -> work.run());
+        } catch (RuntimeException ex) {
+            log.warn("Could not auto-settle session {} this run; will retry: {}", sessionId, ex.toString());
+        }
+    }
+
+    /** Runs every hour and sends a reminder email for sessions starting in the next 24–25 hours. */
+    @Scheduled(fixedDelay = 3_600_000)
+    @Transactional(readOnly = true)
+    public void sendSessionReminders() {
+        LocalDateTime windowStart = LocalDateTime.now(zone()).plusHours(24);
+        LocalDateTime windowEnd   = LocalDateTime.now(zone()).plusHours(25);
         for (TutoringSession session : sessionRepository
-                .findByStatusAndScheduledAtBefore(SessionStatus.REQUESTED, now)) {
-            log.info("Expiring unanswered booking request {}", session.getId());
+                .findByStatusAndScheduledAtBetween(SessionStatus.ACCEPTED, windowStart, windowEnd)) {
+            notificationService.sessionReminder(session);
+        }
+    }
+
+    private void expireStaleRequest(String sessionId, LocalDateTime now) {
+        TutoringSession session = sessionRepository.findById(sessionId).orElse(null);
+        if (session == null || session.getStatus() != SessionStatus.REQUESTED
+                || !session.getScheduledAt().isBefore(now)) {
+            return; // changed since the scan
+        }
+        log.info("Expiring unanswered booking request {}", session.getId());
+        session.setStatus(SessionStatus.CANCELLED);
+        session.setCancelledBy("SYSTEM");
+        session.setCancellationReason("REQUEST_EXPIRED");
+        session.setNotes("Auto-cancelled: the tutor did not respond before the session time.");
+        session.setUpdatedAt(Instant.now());
+        sessionRepository.save(session);
+        walletService.refundSessionFunds(session);
+        notificationService.sessionCancelled(session);
+    }
+
+    private void settleUnconfirmedAccepted(String sessionId, LocalDateTime cutoff) {
+        TutoringSession session = sessionRepository.findById(sessionId).orElse(null);
+        if (session == null || session.getStatus() != SessionStatus.ACCEPTED
+                || !session.getScheduledAt().isBefore(cutoff)) {
+            return; // changed since the scan (completed, cancelled or disputed)
+        }
+        boolean studentConfirmed = session.getStudentConfirmedAt() != null;
+        boolean tutorConfirmed = session.getTutorConfirmedAt() != null;
+
+        if (studentConfirmed && tutorConfirmed) {
+            return; // settled through the normal completion flow
+        }
+
+        if (tutorConfirmed) {
+            // The tutor attended but the student never confirmed: pay the tutor.
+            log.info("Settling student no-show for session {}", session.getId());
+            session.setNotes("Auto-completed: tutor attended, student did not confirm.");
+            session.setUpdatedAt(Instant.now());
+            completeAndPayTutor(session);
+            return;
+        }
+
+        if (studentConfirmed) {
+            // The student attended but the tutor never confirmed: refund and penalise.
+            log.info("Settling tutor no-show for session {}", session.getId());
+            long fee = session.getFee() == null ? 0L : session.getFee();
+            Wallet tutorWallet = walletService.getOrCreate(session.getTutor().getId());
+            CancellationPolicy.Preview preview = CancellationPolicy.tutorCancel(
+                    fee, session.getScheduledAt(), zone(),
+                    tutorWallet.getAcceptedCancellationCount());
             session.setStatus(SessionStatus.CANCELLED);
             session.setCancelledBy("SYSTEM");
-            session.setCancellationReason("REQUEST_EXPIRED");
-            session.setNotes("Auto-cancelled: the tutor did not respond before the session time.");
+            session.setCancellationReason("TUTOR_NO_SHOW");
+            session.setNotes("Auto-cancelled: tutor did not confirm attendance.");
             session.setUpdatedAt(Instant.now());
             sessionRepository.save(session);
+            walletService.cancelWithPenalty(session, true, preview);
+            return;
+        }
+
+        // Neither party confirmed: split the no-show penalty.
+        log.info("Auto-expiring no-show session {}", session.getId());
+        session.setStatus(SessionStatus.CANCELLED);
+        session.setCancelledBy("SYSTEM");
+        session.setCancellationReason("NO_SHOW");
+        session.setNotes("Auto-cancelled: neither party confirmed within 48 hours of the session.");
+        session.setUpdatedAt(Instant.now());
+        sessionRepository.save(session);
+
+        long fee = session.getFee() == null ? 0L : session.getFee();
+        if (fee > 0) {
+            long eachPenalty = Math.round(fee * 0.15 / 2.0);
+            walletService.settleNoShow(session, eachPenalty);
+        } else {
             walletService.refundSessionFunds(session);
         }
     }
 
-    private void expireUnconfirmedAcceptedSessions() {
-        Instant cutoff = Instant.now().minus(NO_SHOW_EXPIRY_HOURS, ChronoUnit.HOURS);
-        List<TutoringSession> expired = sessionRepository
-                .findByStatusAndScheduledAtBefore(SessionStatus.ACCEPTED,
-                        LocalDateTime.ofInstant(cutoff, zone()));
-
-        for (TutoringSession session : expired) {
-            boolean studentConfirmed = session.getStudentConfirmedAt() != null;
-            boolean tutorConfirmed = session.getTutorConfirmedAt() != null;
-
-            if (studentConfirmed && tutorConfirmed) {
-                continue; // settled through the normal completion flow
-            }
-
-            if (tutorConfirmed) {
-                // The tutor attended but the student never confirmed: pay the tutor.
-                log.info("Settling student no-show for session {}", session.getId());
-                session.setStatus(SessionStatus.COMPLETED);
-                session.setNotes("Auto-completed: tutor attended, student did not confirm.");
-                session.setUpdatedAt(Instant.now());
-                sessionRepository.save(session);
-                walletService.releaseSessionEarnings(session);
-                Wallet tutorWallet = walletService.getOrCreate(session.getTutor().getId());
-                walletService.deductDebtIfAny(tutorWallet, session.getId());
-                continue;
-            }
-
-            if (studentConfirmed) {
-                // The student attended but the tutor never confirmed: refund and penalise.
-                log.info("Settling tutor no-show for session {}", session.getId());
-                long fee = session.getFee() == null ? 0L : session.getFee();
-                Wallet tutorWallet = walletService.getOrCreate(session.getTutor().getId());
-                CancellationPolicy.Preview preview = CancellationPolicy.tutorCancel(
-                        fee, session.getScheduledAt(), zone(),
-                        tutorWallet.getAcceptedCancellationCount());
-                session.setStatus(SessionStatus.CANCELLED);
-                session.setCancelledBy("SYSTEM");
-                session.setCancellationReason("TUTOR_NO_SHOW");
-                session.setNotes("Auto-cancelled: tutor did not confirm attendance.");
-                session.setUpdatedAt(Instant.now());
-                sessionRepository.save(session);
-                walletService.cancelWithPenalty(session, true, preview);
-                continue;
-            }
-
-            // Neither party confirmed: split the no-show penalty.
-            log.info("Auto-expiring no-show session {}", session.getId());
-            session.setStatus(SessionStatus.CANCELLED);
-            session.setCancelledBy("SYSTEM");
-            session.setCancellationReason("NO_SHOW");
-            session.setNotes("Auto-cancelled: neither party confirmed within 48 hours of the session.");
-            session.setUpdatedAt(Instant.now());
-            sessionRepository.save(session);
-
-            long fee = session.getFee() == null ? 0L : session.getFee();
-            if (fee > 0) {
-                long eachPenalty = Math.round(fee * 0.15 / 2.0);
-                walletService.settleNoShow(session, eachPenalty);
-            } else {
-                walletService.refundSessionFunds(session);
-            }
+    /**
+     * Admin decision on a disputed session: either pay the tutor (as if both
+     * had confirmed) or refund the student in full with no penalty.
+     */
+    @Transactional
+    public SessionResponse resolveDispute(String id, String outcome, String note, User admin) {
+        TutoringSession session = sessionRepository.findById(id)
+                .orElseThrow(() -> ApiException.notFound("We could not find that session."));
+        if (session.getStatus() != SessionStatus.DISPUTED) {
+            throw ApiException.conflict("This session is not under dispute.");
         }
+        String resolution = (note == null || note.isBlank()) ? null : note.trim();
+        if (resolution != null && resolution.length() > 1000) {
+            throw ApiException.badRequest("Keep the resolution note under 1,000 characters.");
+        }
+        Instant now = Instant.now();
+        String normalized = outcome == null ? "" : outcome.trim().toUpperCase();
+        switch (normalized) {
+            case "PAY_TUTOR" -> {
+                session.setDisputeResolution("Resolved by admin in the tutor's favour"
+                        + (resolution == null ? "." : ": " + resolution));
+                session.setUpdatedAt(now);
+                completeAndPayTutor(session);
+            }
+            case "REFUND_STUDENT" -> {
+                session.setStatus(SessionStatus.CANCELLED);
+                session.setCancelledBy("ADMIN");
+                session.setCancellationReason("DISPUTE_REFUND");
+                session.setDisputeResolution("Resolved by admin with a full refund to the student"
+                        + (resolution == null ? "." : ": " + resolution));
+                session.setUpdatedAt(now);
+                sessionRepository.save(session);
+                walletService.refundSessionFunds(session);
+                notificationService.sessionCancelled(session);
+            }
+            default -> throw ApiException.badRequest("Choose PAY_TUTOR or REFUND_STUDENT.",
+                    "outcome", "Choose PAY_TUTOR or REFUND_STUDENT.");
+        }
+        log.info("Admin {} resolved dispute on session {} as {}", admin.getId(), id, normalized);
+        return dtoMapper.toSession(session);
+    }
+
+    /**
+     * Admin cancellation of a REQUESTED or ACCEPTED session: the student gets
+     * the full escrow back and nobody is penalised. Both parties are notified.
+     */
+    @Transactional
+    public TutoringSession adminCancel(String id, String reason) {
+        TutoringSession session = sessionRepository.findById(id)
+                .orElseThrow(() -> ApiException.notFound("We could not find that session."));
+        if (session.getStatus() != SessionStatus.REQUESTED && session.getStatus() != SessionStatus.ACCEPTED) {
+            throw ApiException.conflict("Only requested or accepted sessions can be cancelled.");
+        }
+        session.setStatus(SessionStatus.CANCELLED);
+        session.setCancelledBy("ADMIN");
+        session.setCancellationReason(reason);
+        session.setMutualCancelRequestedBy(null);
+        session.setMutualCancelRequestedAt(null);
+        session.setUpdatedAt(Instant.now());
+        sessionRepository.save(session);
+        walletService.refundSessionFunds(session);
+        notificationService.sessionCancelled(session);
+        return session;
     }
 
     // ── private helpers ──────────────────────────────────────────────────────
+
+    /** Marks the session completed, releases escrow to the tutor and updates their stats. */
+    private void completeAndPayTutor(TutoringSession session) {
+        session.setStatus(SessionStatus.COMPLETED);
+        sessionRepository.save(session);
+        walletService.releaseSessionEarnings(session);
+        // Deduct any outstanding debt from the tutor's new earning
+        Wallet tutorWallet = walletService.getOrCreate(session.getTutor().getId());
+        walletService.deductDebtIfAny(tutorWallet, session.getId());
+        TutorProfile profile = session.getTutor().getTutorProfile();
+        if (profile != null) {
+            profile.setSessionCount(profile.getSessionCount() + 1);
+            tutorProfileRepository.save(profile);
+        }
+        notificationService.sessionCompleted(session);
+    }
 
     private SessionResponse handleComplete(TutoringSession session, boolean isTutor) {
         if (session.getScheduledAt() != null
@@ -502,12 +724,7 @@ public class SessionService {
         session.setUpdatedAt(now);
 
         if (session.getStudentConfirmedAt() != null && session.getTutorConfirmedAt() != null) {
-            session.setStatus(SessionStatus.COMPLETED);
-            sessionRepository.save(session);
-            walletService.releaseSessionEarnings(session);
-            // Deduct any outstanding debt from the tutor's new earning
-            Wallet tutorWallet = walletService.getOrCreate(session.getTutor().getId());
-            walletService.deductDebtIfAny(tutorWallet, session.getId());
+            completeAndPayTutor(session);
         } else {
             sessionRepository.save(session);
         }
@@ -541,7 +758,7 @@ public class SessionService {
             // REQUESTED — no penalty, full refund
             walletService.refundSessionFunds(session);
         }
-
+        notificationService.sessionCancelled(session);
         return dtoMapper.toSession(session);
     }
 

@@ -1,5 +1,7 @@
 import { WEEK_DAYS } from '@/utils/availability';
+import { PLATFORM_FEE_PERCENT } from '@/app/config';
 import type {
+  Announcement,
   AvailabilitySlot,
   Review,
   Session,
@@ -11,6 +13,7 @@ import type {
   Wallet,
   WalletTransaction,
 } from '@/types';
+import type { AuditEntry } from '../admin.types';
 
 /**
  * DEMO DATA — sample content only.
@@ -24,6 +27,21 @@ import type {
 export interface DemoUser extends User {
   /** Plaintext password — mock data only, never sent anywhere. */
   password: string;
+  /** Set by an admin; a suspended user cannot sign in. */
+  suspended?: boolean;
+  suspendedReason?: string | null;
+  suspendedAt?: string | null;
+}
+
+/** A review as stored in the demo db; hidden ones are moderated out of public views. */
+export interface DemoReview extends Review {
+  hidden?: boolean;
+  hiddenReason?: string | null;
+}
+
+export interface DemoSettings {
+  /** Percent of each new booking kept by the platform. */
+  platformFeePercent: number;
 }
 
 /** A session payment held by the platform until the session is settled. */
@@ -35,17 +53,43 @@ export interface DemoEscrow {
   amount: number;
   status: 'HELD' | 'RELEASED' | 'REFUNDED';
   createdAt: string;
+  /** Platform fee percent snapshotted at booking time. */
+  feePercent?: number;
+}
+
+export interface DemoAssessment {
+  id: string;
+  tutorId: string;
+  unit: string;
+  /** Names and sizes only; demo mode does not keep the files. */
+  notes: { id: string; fileName: string; sizeBytes: number }[];
+  status: 'READY' | 'IN_PROGRESS' | 'PASSED' | 'FAILED';
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  score: number | null;
+  answers: Record<string, string>;
+  tabSwitches: number;
+  pastes: number;
 }
 
 export interface DemoDb {
   users: DemoUser[];
   tutors: TutorSummary[];
-  reviews: Review[];
+  reviews: DemoReview[];
   sessions: Session[];
   messages: SessionMessage[];
   wallets: Record<string, Wallet>;
   transactions: WalletTransaction[];
   escrows: Record<string, DemoEscrow>;
+  announcements: Announcement[];
+  /** Newest first. */
+  auditLog: AuditEntry[];
+  settings: DemoSettings;
+  /** Tutor id → the last "changes requested" note an admin sent. */
+  vettingNotes?: Record<string, { note: string; at: string }>;
+  /** Tutor assessment attempts, newest first. */
+  assessments?: DemoAssessment[];
   currentUserId: string | null;
 }
 
@@ -54,7 +98,7 @@ export const DEMO_TUTOR_EMAIL = 'sarah.demo@tutorug.ug';
 export const DEMO_ADMIN_EMAIL = 'admin@tutorug.ug';
 export const DEMO_PASSWORD = 'Demo1234';
 
-const STORAGE_KEY = 'tutorug.demo.db.v5';
+const STORAGE_KEY = 'tutorug.demo.db.v9';
 
 function at(daysFromNow: number, hour: number, minute = 0): string {
   const date = new Date();
@@ -129,7 +173,8 @@ const TUTORS: TutorSummary[] = [
     fullName: 'Peter Wasswa',
     email: 'peter.demo@tutorug.ug',
     subjects: ['Chemistry', 'Mathematics'],
-    bio: 'Fourth-year Mathematics student at Makerere who has coached many fellow students. I specialise in learners who have fallen behind and need a fresh, patient start — no judgment, just clear explanations.',
+    // Deliberately thin: a new sign-up an admin should not verify yet.
+    bio: 'Maths and Chemistry tutor.',
     hourlyRate: 30000,
     rating: 4.5,
     reviewCount: 0,
@@ -234,6 +279,31 @@ const USERS: DemoUser[] = [
   },
 ];
 
+/** Sign-in accounts for the other seeded tutors, so admins can manage them. */
+const TUTOR_ACCOUNT_DETAILS: Record<string, { phone: string; joinedDaysAgo: number }> = {
+  'tutor-002': { phone: '+256 772 310 448', joinedDaysAgo: 180 },
+  'tutor-003': { phone: '+256 706 552 019', joinedDaysAgo: 150 },
+  'tutor-004': { phone: '+256 781 904 233', joinedDaysAgo: 120 },
+  'tutor-005': { phone: '+256 752 118 640', joinedDaysAgo: 12 },
+  'tutor-006': { phone: '+256 704 667 902', joinedDaysAgo: 6 },
+};
+
+for (const tutor of TUTORS) {
+  const details = TUTOR_ACCOUNT_DETAILS[tutor.id];
+  if (!details || USERS.some((user) => user.id === tutor.id)) continue;
+  USERS.push({
+    id: tutor.id,
+    fullName: tutor.fullName,
+    email: tutor.email ?? `${tutor.id}@tutorug.ug`,
+    role: 'TUTOR',
+    phone: details.phone,
+    bio: tutor.bio,
+    avatarUrl: null,
+    createdAt: at(-details.joinedDaysAgo, 9),
+    password: DEMO_PASSWORD,
+  });
+}
+
 function userById(id: string): User {
   const found = USERS.find((user) => user.id === id);
   if (!found) {
@@ -248,7 +318,13 @@ function userById(id: string): User {
       createdAt: null,
     };
   }
-  const { password: _password, ...safe } = found;
+  const {
+    password: _password,
+    suspended: _suspended,
+    suspendedReason: _suspendedReason,
+    suspendedAt: _suspendedAt,
+    ...safe
+  } = found;
   return safe;
 }
 
@@ -291,6 +367,10 @@ function buildSessions(): Session[] {
       cancelledBy: null,
       cancellationReason: null,
       mutualCancelRequestedBy: null,
+      disputedBy: null,
+      disputedAt: null,
+      disputeReason: null,
+      disputeResolution: null,
       createdAt: at(-1, 18, 12),
       updatedAt: at(-1, 18, 12),
     },
@@ -311,6 +391,10 @@ function buildSessions(): Session[] {
       cancelledBy: null,
       cancellationReason: null,
       mutualCancelRequestedBy: null,
+      disputedBy: null,
+      disputedAt: null,
+      disputeReason: null,
+      disputeResolution: null,
       reviewId: 'review-001',
       createdAt: at(-9, 12, 5),
       updatedAt: at(-6, 15, 30),
@@ -333,6 +417,10 @@ function buildSessions(): Session[] {
       cancelledBy: null,
       cancellationReason: null,
       mutualCancelRequestedBy: null,
+      disputedBy: null,
+      disputedAt: null,
+      disputeReason: null,
+      disputeResolution: null,
       createdAt: at(-2, 9, 40),
       updatedAt: at(-1, 11, 0),
     },
@@ -354,6 +442,10 @@ function buildSessions(): Session[] {
       cancelledBy: null,
       cancellationReason: null,
       mutualCancelRequestedBy: null,
+      disputedBy: null,
+      disputedAt: null,
+      disputeReason: null,
+      disputeResolution: null,
       createdAt: at(-7, 10, 0),
       updatedAt: at(-3, 17, 5),
     },
@@ -375,6 +467,10 @@ function buildSessions(): Session[] {
       cancelledBy: null,
       cancellationReason: null,
       mutualCancelRequestedBy: null,
+      disputedBy: null,
+      disputedAt: null,
+      disputeReason: null,
+      disputeResolution: null,
       createdAt: at(-1, 20, 15),
       updatedAt: at(-1, 20, 15),
     },
@@ -395,6 +491,10 @@ function buildSessions(): Session[] {
       cancelledBy: null,
       cancellationReason: null,
       mutualCancelRequestedBy: null,
+      disputedBy: null,
+      disputedAt: null,
+      disputeReason: null,
+      disputeResolution: null,
       reviewId: 'review-002',
       createdAt: at(-14, 8, 20),
       updatedAt: at(-10, 17, 10),
@@ -417,6 +517,10 @@ function buildSessions(): Session[] {
       cancelledBy: null,
       cancellationReason: null,
       mutualCancelRequestedBy: null,
+      disputedBy: null,
+      disputedAt: null,
+      disputeReason: null,
+      disputeResolution: null,
       createdAt: at(-1, 21, 30),
       updatedAt: at(-1, 21, 30),
     },
@@ -438,13 +542,17 @@ function buildSessions(): Session[] {
       cancelledBy: null,
       cancellationReason: null,
       mutualCancelRequestedBy: null,
+      disputedBy: null,
+      disputedAt: null,
+      disputeReason: null,
+      disputeResolution: null,
       createdAt: at(-25, 10, 0),
       updatedAt: at(-22, 9, 0),
     },
   ];
 }
 
-function buildReviews(): Review[] {
+function buildReviews(): DemoReview[] {
   return [
     {
       id: 'review-001',
@@ -528,8 +636,139 @@ function buildReviews(): Review[] {
       comment: 'Practical, hands-on sessions. I built my first working web app in three sessions.',
       createdAt: at(-8, 19, 0),
     },
+    {
+      id: 'review-009',
+      sessionId: null,
+      tutorId: 'tutor-004',
+      studentId: 'student-daniel-o',
+      studentName: 'Daniel Okello',
+      rating: 1,
+      comment:
+        'Waste of money. Call me on 0784 002 663 and I will tell you what I really think of this guy.',
+      createdAt: at(-3, 22, 10),
+      hidden: true,
+      hiddenReason: 'Abusive tone and a personal phone number shared publicly.',
+    },
   ];
 }
+
+function iso(daysFromNow: number, hour: number, minute = 0): string {
+  return new Date(at(daysFromNow, hour, minute)).toISOString();
+}
+
+function seedAnnouncements(): Announcement[] {
+  return [
+    {
+      id: 'announcement-002',
+      title: 'Exam season: book revision sessions early',
+      body: 'End-of-semester exams start soon and tutor calendars are filling up fast. Book your revision sessions this week to get the slots you want.',
+      audience: 'ALL',
+      tone: 'INFO',
+      active: true,
+      createdAt: iso(-1, 9, 15),
+      expiresAt: iso(14, 23, 0),
+      createdByName: 'TutorUG Admin',
+    },
+    {
+      id: 'announcement-001',
+      title: 'Mobile money top-ups delayed',
+      body: 'MTN MoMo top-ups are taking up to 30 minutes to reach wallets. Your money is safe and will arrive automatically.',
+      audience: 'STUDENTS',
+      tone: 'WARNING',
+      active: false,
+      createdAt: iso(-14, 11, 0),
+      expiresAt: null,
+      createdByName: 'TutorUG Admin',
+    },
+  ];
+}
+
+function audit(
+  id: string,
+  action: AuditEntry['action'],
+  targetType: AuditEntry['targetType'],
+  targetId: string | null,
+  targetLabel: string | null,
+  details: string | null,
+  createdAt: string,
+): AuditEntry {
+  return {
+    id,
+    action,
+    adminId: 'admin-001',
+    adminName: 'TutorUG Admin',
+    targetType,
+    targetId,
+    targetLabel,
+    details,
+    createdAt,
+  };
+}
+
+/** Recent admin activity, newest first. */
+function seedAuditLog(): AuditEntry[] {
+  return [
+    audit('audit-010', 'ANNOUNCEMENT_PUBLISHED', 'ANNOUNCEMENT', 'announcement-002',
+      'Exam season: book revision sessions early', 'Audience: everyone · Info', iso(-1, 9, 15)),
+    audit('audit-009', 'REVIEW_HIDDEN', 'REVIEW', 'review-009', 'Daniel Okello → Brian Odong',
+      'Abusive tone and a personal phone number shared publicly.', iso(-2, 10, 40)),
+    audit('audit-008', 'USER_SUSPENDED', 'USER', 'student-daniel-o', 'Daniel Okello',
+      'Repeated no-shows and abusive messages reported by two tutors.', iso(-4, 16, 5)),
+    audit('audit-007', 'ANNOUNCEMENT_ENDED', 'ANNOUNCEMENT', 'announcement-001',
+      'Mobile money top-ups delayed', null, iso(-7, 8, 30)),
+    audit('audit-006', 'TUTOR_FEATURED', 'USER', 'tutor-003', 'Isaac Mugisha', null, iso(-9, 14, 0)),
+    audit('audit-005', 'ANNOUNCEMENT_PUBLISHED', 'ANNOUNCEMENT', 'announcement-001',
+      'Mobile money top-ups delayed', 'Audience: students · Warning', iso(-14, 11, 0)),
+    audit('audit-004', 'TUTOR_VERIFIED', 'USER', 'tutor-004', 'Brian Odong',
+      'Student ID and transcript checked.', iso(-18, 12, 20)),
+    audit('audit-003', 'TUTOR_VERIFIED', 'USER', 'tutor-003', 'Isaac Mugisha',
+      'Student ID and transcript checked.', iso(-21, 15, 45)),
+    audit('audit-002', 'TUTOR_VERIFIED', 'USER', 'tutor-002', 'Grace Nakimera',
+      'Student ID and transcript checked.', iso(-26, 10, 10)),
+    audit('audit-001', 'TUTOR_VERIFIED', 'USER', 'tutor-001', 'Sarah Namutebi',
+      'Student ID and transcript checked.', iso(-30, 9, 0)),
+  ];
+}
+
+/** A short chat on the accepted Computer Science session so admins can see one. */
+function seedMessages(): SessionMessage[] {
+  return [
+    {
+      id: 'message-seed-001',
+      sessionId: 'session-003',
+      senderId: 'student-mary',
+      senderName: 'Mary Namutebi',
+      body: 'Hi Isaac! Should I bring my lecture notes on normalisation?',
+      createdAt: iso(-1, 11, 5),
+    },
+    {
+      id: 'message-seed-002',
+      sessionId: 'session-003',
+      senderId: 'tutor-003',
+      senderName: 'Isaac Mugisha',
+      body: 'Yes please, and the ER diagram from your last assignment. We will start from there.',
+      createdAt: iso(-1, 11, 20),
+    },
+    {
+      id: 'message-seed-003',
+      sessionId: 'session-003',
+      senderId: 'student-mary',
+      senderName: 'Mary Namutebi',
+      body: 'Great, see you then.',
+      createdAt: iso(-1, 11, 22),
+    },
+  ];
+}
+
+/** Admin-managed flags layered onto the seeded tutors and users. */
+const VERIFIED_TUTORS = new Set(['tutor-001', 'tutor-002', 'tutor-003', 'tutor-004']);
+const FEATURED_TUTORS = new Set(['tutor-003']);
+const SUSPENDED_USERS: Record<string, { reason: string; at: string }> = {
+  'student-daniel-o': {
+    reason: 'Repeated no-shows and abusive messages reported by two tutors.',
+    at: at(-4, 16, 5),
+  },
+};
 
 /** Seed demo wallets so top-up, pay and withdraw can be tried immediately. */
 function seedWallets(): Record<string, Wallet> {
@@ -555,7 +794,8 @@ function seedWallets(): Record<string, Wallet> {
     },
     'admin-001': {
       userId: 'admin-001',
-      availableBalance: 187500,
+      // Equals the seeded platform ledger below (fees from the three completed sessions).
+      availableBalance: 5500,
       escrowBalance: 0,
       debtBalance: 0,
       acceptedCancellationCount: 0,
@@ -623,7 +863,32 @@ function seedTransactions(): WalletTransaction[] {
       reference: 'TUTORUG-11002',
       createdAt: now,
     },
+    // Platform ledger: the 10% fee from each seeded completed session.
+    platformFee('txn-seed-006', 2000, 2000, 'Mathematics', 'session-005', at(-10, 17, 0)),
+    platformFee('txn-seed-007', 1500, 3500, 'English Literature', 'session-002', at(-6, 15, 0)),
+    platformFee('txn-seed-008', 2000, 5500, 'Mathematics', 'session-008', at(-3, 17, 0)),
   ];
+}
+
+function platformFee(
+  id: string,
+  amount: number,
+  balanceAfter: number,
+  subject: string,
+  sessionId: string,
+  when: string,
+): WalletTransaction {
+  return {
+    id,
+    userId: 'admin-001',
+    type: 'PLATFORM_FEE',
+    amount,
+    balanceAfter,
+    sessionId,
+    description: `10% fee · ${subject} session`,
+    reference: `FEE-${id.slice(-3)}`,
+    createdAt: new Date(when).toISOString(),
+  };
 }
 
 /** Existing wallets created before this feature shipped. */
@@ -643,6 +908,18 @@ export function ensureWalletRecords(db: DemoDb): void {
   }
   if (!Array.isArray(db.messages)) {
     db.messages = [];
+    changed = true;
+  }
+  if (!Array.isArray(db.announcements)) {
+    db.announcements = [];
+    changed = true;
+  }
+  if (!Array.isArray(db.auditLog)) {
+    db.auditLog = [];
+    changed = true;
+  }
+  if (!db.settings || typeof db.settings.platformFeePercent !== 'number') {
+    db.settings = { platformFeePercent: PLATFORM_FEE_PERCENT };
     changed = true;
   }
   // Patch sessions that predate the cancellation fields
@@ -690,17 +967,42 @@ function buildAvailability(index: number): AvailabilitySlot[] {
 
 function seed(): DemoDb {
   return {
-    users: USERS.map((user) => ({ ...user })),
+    users: USERS.map((user) => {
+      const suspension = SUSPENDED_USERS[user.id];
+      return {
+        ...user,
+        suspended: Boolean(suspension),
+        suspendedReason: suspension?.reason ?? null,
+        suspendedAt: suspension ? new Date(suspension.at).toISOString() : null,
+      };
+    }),
     tutors: TUTORS.map((tutor, index) => ({
       ...tutor,
-      availability: buildAvailability(index),
+      verified: VERIFIED_TUTORS.has(tutor.id),
+      featured: FEATURED_TUTORS.has(tutor.id),
+      // Peter (tutor-005) has not taken the assessment yet.
+      assessedUnits: tutor.id === 'tutor-005' ? [] : [{
+        unit: tutor.subjects[0] ?? 'Mathematics',
+        score: 74 + ((index * 7) % 20),
+        passedAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+        approved: VERIFIED_TUTORS.has(tutor.id),
+      }],
+      // Peter (tutor-005) signed up but never set a schedule.
+      availability: tutor.id === 'tutor-005'
+        ? buildAvailability(index).map((slot) => ({ ...slot, enabled: false }))
+        : buildAvailability(index),
     })),
     reviews: buildReviews(),
     sessions: buildSessions(),
-    messages: [],
+    messages: seedMessages(),
     wallets: seedWallets(),
     transactions: seedTransactions(),
     escrows: {},
+    announcements: seedAnnouncements(),
+    auditLog: seedAuditLog(),
+    settings: { platformFeePercent: PLATFORM_FEE_PERCENT },
+    vettingNotes: {},
+    assessments: [],
     currentUserId: null,
   };
 }
@@ -765,8 +1067,51 @@ export function createId(prefix: string): string {
 }
 
 export function toSafeUser(user: DemoUser): User {
-  const { password: _password, ...safe } = user;
+  const {
+    password: _password,
+    suspended: _suspended,
+    suspendedReason: _suspendedReason,
+    suspendedAt: _suspendedAt,
+    ...safe
+  } = user;
   return safe;
+}
+
+/** Message shown when a suspended account tries to sign in (matches the API). */
+export const SUSPENDED_MESSAGE = 'This account has been suspended. Contact support.';
+
+export function isUserSuspended(userId: string): boolean {
+  return Boolean(findUserById(userId)?.suspended);
+}
+
+/** The fee percent applied to new bookings (admin-configurable). */
+export function currentFeePercent(): number {
+  const value = getDb().settings?.platformFeePercent;
+  return typeof value === 'number' && Number.isFinite(value) ? value : PLATFORM_FEE_PERCENT;
+}
+
+/** The fee percent snapshotted on a session's escrow, or the current setting. */
+export function sessionFeePercent(sessionId: string): number {
+  return getDb().escrows[sessionId]?.feePercent ?? currentFeePercent();
+}
+
+/** Strips moderation fields so public views only ever see a plain Review. */
+export function toPublicReview(review: DemoReview): Review {
+  const { hidden: _hidden, hiddenReason: _hiddenReason, ...plain } = review;
+  return plain;
+}
+
+/** Recomputes a tutor's public rating from visible reviews. */
+export function recomputeTutorRating(tutorId: string): void {
+  const db = getDb();
+  const tutor = db.tutors.find((entry) => entry.id === tutorId);
+  if (!tutor) return;
+  const visible = db.reviews.filter((entry) => entry.tutorId === tutorId && !entry.hidden);
+  tutor.reviewCount = visible.length;
+  tutor.rating =
+    visible.length > 0
+      ? Math.round((visible.reduce((sum, entry) => sum + entry.rating, 0) / visible.length) * 10) / 10
+      : null;
 }
 
 export function makeSession(
@@ -795,6 +1140,10 @@ export function makeSession(
     cancelledBy: null,
     cancellationReason: null,
     mutualCancelRequestedBy: null,
+    disputedBy: null,
+    disputedAt: null,
+    disputeReason: null,
+    disputeResolution: null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };

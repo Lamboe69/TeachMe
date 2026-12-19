@@ -13,11 +13,13 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import ug.tutorug.api.repository.UserRepository;
 
 /**
  * Reads the {@code Authorization: Bearer <jwt>} header and, when the token is
  * valid, authenticates the request as the encoded user id. Invalid or missing
- * tokens simply leave the request unauthenticated.
+ * tokens, and tokens of suspended accounts, simply leave the request
+ * unauthenticated.
  */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -25,9 +27,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtService jwtService;
+    private final UserRepository userRepository;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(JwtService jwtService, UserRepository userRepository) {
         this.jwtService = jwtService;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -40,9 +44,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (header != null && header.startsWith(BEARER_PREFIX)
                 && SecurityContextHolder.getContext().getAuthentication() == null) {
             String token = header.substring(BEARER_PREFIX.length()).trim();
-            jwtService.extractUserId(token).ifPresent(userId -> {
+            jwtService.extractUserClaims(token)
+                    // Tokens of suspended (or deleted) accounts stop working immediately.
+                    .filter(claims -> !userRepository.findSuspendedById(claims.userId()).orElse(true))
+                    .ifPresent(claims -> {
+                String authority = "ROLE_" + claims.role().toUpperCase();
                 var authentication = new UsernamePasswordAuthenticationToken(
-                        userId, null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+                        claims.userId(), null, List.of(new SimpleGrantedAuthority(authority)));
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             });

@@ -25,22 +25,43 @@ const LIGHT_TONES: Record<AlertTone, { wrapper: string; icon: ReactNode }> = {
 
 const DARK_TONES: Record<AlertTone, { wrapper: string; icon: ReactNode }> = {
   info: {
-    wrapper: 'border-[rgba(21,88,201,0.4)] bg-[rgba(21,88,201,0.12)] text-white/75',
-    icon: <Info className="h-5 w-5 shrink-0 text-[#7eb3ff]" aria-hidden="true" />,
+    wrapper:
+      'border-[rgba(95,143,255,0.3)] bg-[linear-gradient(135deg,rgba(21,88,201,0.18),rgba(21,88,201,0.05))] text-white/75',
+    icon: (
+      <span className="icon-tile icon-tile-cobalt h-8 w-8 rounded-lg">
+        <Info className="h-4 w-4" aria-hidden="true" />
+      </span>
+    ),
   },
   success: {
-    wrapper: 'border-[rgba(212,255,36,0.3)] bg-[rgba(212,255,36,0.08)] text-white/75',
-    icon: <CheckCircle2 className="h-5 w-5 shrink-0 text-volt-400" aria-hidden="true" />,
+    wrapper:
+      'border-[rgba(52,211,153,0.3)] bg-[linear-gradient(135deg,rgba(16,185,129,0.14),rgba(16,185,129,0.03))] text-white/75',
+    icon: (
+      <span className="icon-tile icon-tile-emerald h-8 w-8 rounded-lg">
+        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+      </span>
+    ),
   },
   warning: {
-    wrapper: 'border-[rgba(251,191,36,0.3)] bg-[rgba(251,191,36,0.08)] text-white/75',
-    icon: <TriangleAlert className="h-5 w-5 shrink-0 text-amber-300" aria-hidden="true" />,
+    wrapper:
+      'border-[rgba(251,191,36,0.3)] bg-[linear-gradient(135deg,rgba(251,191,36,0.12),rgba(251,191,36,0.03))] text-white/75',
+    icon: (
+      <span className="icon-tile icon-tile-amber h-8 w-8 rounded-lg">
+        <TriangleAlert className="h-4 w-4" aria-hidden="true" />
+      </span>
+    ),
   },
   error: {
-    wrapper: 'border-[rgba(239,68,68,0.35)] bg-[rgba(239,68,68,0.1)] text-white/75',
-    icon: <AlertCircle className="h-5 w-5 shrink-0 text-red-300" aria-hidden="true" />,
+    wrapper:
+      'border-[rgba(251,113,133,0.32)] bg-[linear-gradient(135deg,rgba(244,63,94,0.13),rgba(244,63,94,0.03))] text-white/75',
+    icon: (
+      <span className="icon-tile icon-tile-rose h-8 w-8 rounded-lg">
+        <AlertCircle className="h-4 w-4" aria-hidden="true" />
+      </span>
+    ),
   },
 };
+
 
 export function Alert({
   tone = 'info',
@@ -57,15 +78,21 @@ export function Alert({
   action?: ReactNode;
   className?: string;
 }) {
-  const style = (theme === 'dark' ? DARK_TONES : LIGHT_TONES)[tone];
+  const dark = theme === 'dark';
+  const style = (dark ? DARK_TONES : LIGHT_TONES)[tone];
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={cn('flex gap-3 rounded-xl border p-4 text-sm', style.wrapper, className)}
+      className={cn(
+        'flex gap-3 border p-4 text-sm',
+        dark ? 'rounded-2xl shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]' : 'rounded-xl',
+        style.wrapper,
+        className,
+      )}
     >
-      <span className="mt-0.5">{style.icon}</span>
-      <div className="min-w-0 flex-1">
-        {title ? <p className="font-semibold">{title}</p> : null}
+      <span className={dark ? 'mt-px' : 'mt-0.5'}>{style.icon}</span>
+      <div className={cn('min-w-0 flex-1', dark && title && 'pt-1')}>
+        {title ? <p className={cn('font-semibold', dark && 'text-white')}>{title}</p> : null}
         {children ? <div className={cn(title && 'mt-1', 'leading-relaxed')}>{children}</div> : null}
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}

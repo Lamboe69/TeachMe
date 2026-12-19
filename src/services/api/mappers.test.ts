@@ -69,3 +69,46 @@ describe('api availability mapping', () => {
     expect(mapTutor({ id: 'tutor-4', fullName: 'Peter' }).availability).toEqual([]);
   });
 });
+
+describe('admin console mapping', () => {
+  it('passes tutor verified/featured flags through only when sent', async () => {
+    const { mapTutorSummary: map } = await import('@/services/api/mappers');
+    expect(map({ id: 't', verified: true, featured: false })).toMatchObject({ verified: true, featured: false });
+    expect('verified' in map({ id: 't' })).toBe(false);
+  });
+
+  it('maps announcements tolerantly', async () => {
+    const { mapAnnouncement } = await import('@/services/api/mappers');
+    expect(
+      mapAnnouncement({ id: 7, title: 'Hi', body: 'There', audience: 'tutors', tone: 'warning', active: false }),
+    ).toMatchObject({ id: '7', audience: 'TUTORS', tone: 'WARNING', active: false, expiresAt: null });
+    expect(mapAnnouncement({ audience: 'nobody' })).toMatchObject({ audience: 'ALL', tone: 'INFO' });
+  });
+
+  it('maps admin users with moderation fields and tutor details', async () => {
+    const { mapAdminUser } = await import('@/services/api/admin.service');
+    const user = mapAdminUser({
+      id: 'u1',
+      fullName: 'Sarah',
+      email: 's@x.ug',
+      role: 'TUTOR',
+      phone: '+256700',
+      suspended: true,
+      suspendedReason: 'Fraud',
+      suspendedAt: '2026-12-01T10:00:00Z',
+      verified: true,
+      featured: false,
+      tutor: { subjects: ['Maths'], hourlyRate: 40000, rating: 4.5, reviewCount: 3, location: 'Kampala', yearsExperience: null },
+    });
+    expect(user).toMatchObject({
+      phone: '+256700',
+      bio: null,
+      suspended: true,
+      suspendedReason: 'Fraud',
+      verified: true,
+      featured: false,
+      tutor: { subjects: ['Maths'], hourlyRate: 40000, rating: 4.5, reviewCount: 3, yearsExperience: null },
+    });
+    expect(mapAdminUser({ id: 'u2', role: 'STUDENT' })).toMatchObject({ suspended: false, tutor: null });
+  });
+});
