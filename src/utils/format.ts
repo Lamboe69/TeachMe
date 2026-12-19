@@ -78,10 +78,10 @@ export function formatUGX(amount: number | null | undefined): string {
   return `UGX ${rounded.toLocaleString('en-UG', { maximumFractionDigits: 0 })}`;
 }
 
-/** `45000` -> `UGX 45,000 / session` */
+/** `45000` -> `UGX 45,000 / hr` (fees are hourlyRate × duration) */
 export function formatRate(amount: number | null | undefined): string {
   if (amount === null || amount === undefined || !Number.isFinite(amount)) return 'Rate on request';
-  return `${formatUGX(amount)} / session`;
+  return `${formatUGX(amount)} / hr`;
 }
 
 /** `4.5` -> `4.5`, `4` -> `4.0` */

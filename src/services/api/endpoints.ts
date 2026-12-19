@@ -31,6 +31,7 @@ export const API_ENDPOINTS = {
     status: (id: string) => `/api/sessions/${id}/status`,
     cancelPreview: (id: string) => `/api/sessions/${id}/cancel-preview`,
     mutualCancel: (id: string) => `/api/sessions/${id}/mutual-cancel`,
+    dispute: (id: string) => `/api/sessions/${id}/dispute`,
     reviews: (id: string) => `/api/sessions/${id}/reviews`,
     messages: (id: string) => `/api/sessions/${id}/messages`,
     wsTicket: (id: string) => `/api/sessions/${id}/ws-ticket`,
@@ -61,4 +62,5 @@ export const SESSION_STATUS_VALUES = {
   COMPLETED: 'COMPLETED',
   CANCELLED: 'CANCELLED',
   REJECTED: 'REJECTED',
+  DISPUTED: 'DISPUTED',
 } as const;

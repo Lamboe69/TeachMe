@@ -14,7 +14,7 @@ export function Card({
         // viewport on small screens.
         'min-w-0 rounded-card transition',
         theme === 'dark'
-          ? 'border border-[rgba(21,88,201,0.25)] bg-[rgba(21,88,201,0.08)] text-white shadow-[0_18px_50px_-28px_rgba(0,0,0,0.85)]'
+          ? 'glass text-white'
           : 'border border-ink-200/80 bg-white shadow-card',
         className,
       )}
@@ -26,7 +26,7 @@ export function Card({
 export function CardHeader({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('border-b border-[rgba(21,88,201,0.2)] px-5 py-4', className)}
+      className={cn('border-b border-white/[0.07] px-5 py-4', className)}
       {...rest}
     />
   );
@@ -52,7 +52,7 @@ export function CardFooter({ className, ...rest }: HTMLAttributes<HTMLDivElement
   return (
     <div
       className={cn(
-        'flex flex-wrap items-center gap-3 border-t border-[rgba(21,88,201,0.2)] px-5 py-4',
+        'flex flex-wrap items-center gap-3 border-t border-white/[0.07] px-5 py-4',
         className,
       )}
       {...rest}
@@ -80,11 +80,11 @@ export function StatCard({
   return (
     <Card className={cn('p-5', className)}>
       <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium text-white/50">{label}</p>
-        {icon ? <span className="text-volt-400">{icon}</span> : null}
+        <p className="text-sm font-medium text-white/55">{label}</p>
+        {icon ? <span className="icon-tile icon-tile-volt h-9 w-9 rounded-xl">{icon}</span> : null}
       </div>
-      <p className="mt-2 text-2xl font-bold text-white">{value}</p>
-      {hint ? <p className="mt-1 text-xs text-white/40">{hint}</p> : null}
+      <p className="num mt-3 font-display text-3xl font-bold tracking-tight text-white">{value}</p>
+      {hint ? <p className="mt-1 text-xs text-white/45">{hint}</p> : null}
     </Card>
   );
 }

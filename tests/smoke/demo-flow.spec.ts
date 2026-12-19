@@ -60,14 +60,21 @@ test.describe('Tutor UG — demo mode smoke tests', () => {
     await page.getByRole('button', { name: 'Find a tutor', exact: true }).click();
     await page.locator('input[type="checkbox"]').check();
     await page.getByRole('button', { name: 'Create account', exact: true }).click();
-    // Demo mode signs the new account in immediately and lands on the dashboard.
+    // Registration sends the new user to the login page; sign in with the new account.
+    await expect(page).toHaveURL(/\/login/);
+    // The URL changes before the lazily loaded login page replaces the register form,
+    // and both forms share the email placeholder: wait for the login form itself.
+    await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible();
+    await page.getByPlaceholder('you@university.ac.ug').fill('mary.acayo@example.com');
+    await page.getByPlaceholder('Enter your password').fill('StrongPass123!');
+    await page.getByRole('button', { name: 'Log in', exact: true }).click();
     await expect(page).toHaveURL(/\/student\/dashboard/);
     await expect(page.getByText(/Welcome back, Mary/i)).toBeVisible();
 
     // Fund the wallet so the session fee can be held in escrow.
     await page.goto(`${BASE}/wallet`);
     await page.getByRole('button', { name: 'Top up' }).click();
-    await page.getByLabel('Amount (UGX)').fill('20000');
+    await page.getByLabel('Amount (UGX)').fill('200000');
     await page.getByLabel('Mobile money number').fill('+256 772 445 019');
     await page.getByRole('button', { name: 'Add money' }).click();
     await expect(page.getByText(/Wallet topped up/i).first()).toBeVisible();
@@ -89,10 +96,16 @@ test.describe('Tutor UG — demo mode smoke tests', () => {
 
     // Pick a future date and time. The subject is pre-selected by the booking
     // page from the tutor's subjects, so we only need to fill date and time.
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const dateStr = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
-    await page.getByLabel(/date/i).fill(dateStr);
+    // Tutors do not work every day, so use the first day with a 15:00 slot.
+    const slot = page.getByLabel(/time/i).locator('option[value="15:00"]:not([disabled])');
+    for (let ahead = 1; ahead <= 7; ahead++) {
+      const day = new Date();
+      day.setDate(day.getDate() + ahead);
+      const dateStr = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+      await page.getByLabel(/date/i).fill(dateStr);
+      await page.waitForTimeout(300);
+      if (await slot.count()) break;
+    }
     await page.getByLabel(/time/i).selectOption('15:00');
     await page.getByRole('button', { name: /Pay & request session/i }).click();
 
@@ -120,6 +133,25 @@ test.describe('Tutor UG — demo mode smoke tests', () => {
       await acceptBtn.click();
       await expect(page.getByText(/Booking accepted/i).first()).toBeVisible({ timeout: 8000 });
     }
+  });
+
+  test('tutor who fails the assessment waits 24 hours', async ({ page }) => {
+    await page.goto(`${BASE}/login`);
+    await page.getByPlaceholder('you@university.ac.ug').fill('peter.demo@tutorug.ug');
+    await page.getByPlaceholder('Enter your password').fill('Demo1234');
+    await page.getByRole('button', { name: 'Log in', exact: true }).click();
+    await page.getByRole('link', { name: 'Get verified' }).click();
+
+    await page.getByLabel(/Course unit/).fill('Organic Chemistry');
+    await page.locator('input[type="file"]').setInputFiles({ name: 'week1.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+    await page.getByRole('button', { name: 'Prepare my quiz' }).click();
+    await page.getByRole('button', { name: 'Start the quiz' }).click();
+    await expect(page.getByRole('timer')).toBeVisible();
+    await page.getByRole('button', { name: 'Submit answers' }).click();
+    await page.getByRole('button', { name: 'Submit', exact: true }).click();
+
+    await expect(page.getByRole('heading', { name: 'You can try again soon' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Prepare my quiz' })).toHaveCount(0);
   });
 
   test('session detail and feedback flow', async ({ page }) => {

@@ -24,11 +24,11 @@ const LIGHT_VARIANTS: Record<ButtonVariant, string> = {
 
 const DARK_VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    'bg-volt-400 text-night-950 shadow-[0_8px_24px_-10px_rgba(212,255,36,0.65)] hover:bg-volt-300 active:bg-volt-500 disabled:hover:bg-volt-400',
+    'btn-sheen bg-gradient-to-b from-volt-300 to-volt-400 text-night-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_10px_28px_-12px_rgba(212,255,36,0.75)] hover:-translate-y-px hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_14px_32px_-12px_rgba(212,255,36,0.9)] active:translate-y-0 disabled:hover:translate-y-0',
   secondary:
     'bg-[rgba(21,88,201,0.3)] text-white hover:bg-[rgba(21,88,201,0.45)] active:bg-[rgba(21,88,201,0.55)]',
   outline:
-    'border border-[rgba(21,88,201,0.5)] bg-transparent text-white/80 hover:border-cobalt-400 hover:bg-[rgba(21,88,201,0.16)] hover:text-white',
+    'border border-white/15 bg-white/[0.03] text-white/85 backdrop-blur hover:border-cobalt-400/70 hover:bg-[rgba(21,88,201,0.18)] hover:text-white',
   ghost: 'bg-transparent text-white/60 hover:bg-white/5 hover:text-white',
   danger:
     'bg-red-500/90 text-white hover:bg-red-500 active:bg-red-600 disabled:hover:bg-red-500/90',

@@ -1,12 +1,13 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  ArrowRight, Eye, EyeOff,
-  Lock, Mail, Shield, ShieldCheck, Sparkles, Star,
+  AlertCircle, ArrowLeft, ArrowRight, Eye, EyeOff, GraduationCap,
+  Lock, Mail, Quote, ShieldCheck, Smartphone, Sparkles, Star, UserRound,
 } from 'lucide-react';
 import { LogoMark } from '@/components/layout/Logo';
+import { Avatar } from '@/components/ui/Avatar';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { toAppError } from '@/utils/apiError';
@@ -14,134 +15,135 @@ import { loginSchema } from '@/utils/schemas';
 import type { LoginFormValues } from '@/utils/schemas';
 import { DEMO_MODE } from '@/app/config';
 import { asset } from '@/utils/asset';
+import { homePathFor, safeRedirectPath } from '@/utils/rolePaths';
+import { ParticleField } from '@/components/ui/ParticleField';
+import { cn } from '@/utils/cn';
 
 function firstName(fullName: string) {
   return fullName.trim().split(/\s+/)[0] || fullName;
 }
 
-/* ── Particle canvas ── */
-function Particles() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const init = useCallback(() => {
-    const canvas = canvasRef.current; if (!canvas) return;
-    const ctx = canvas.getContext('2d'); if (!ctx) return;
-    canvas.width = canvas.offsetWidth;
-    canvas.height = canvas.offsetHeight;
-    type P = { x: number; y: number; r: number; vx: number; vy: number; alpha: number; color: string };
-    const colors = ['#1558C9', '#D4FF24', '#ffffff'];
-    const particles: P[] = Array.from({ length: 40 }, () => ({
-      x: Math.random() * canvas.width,
-      y: Math.random() * canvas.height,
-      r: Math.random() * 2 + 0.5,
-      vx: (Math.random() - 0.5) * 0.3,
-      vy: -(Math.random() * 0.35 + 0.1),
-      alpha: Math.random() * 0.45 + 0.1,
-      color: colors[Math.floor(Math.random() * colors.length)],
-    }));
-    let raf: number;
-    const draw = () => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      particles.forEach(p => {
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = p.color; ctx.globalAlpha = p.alpha; ctx.fill();
-        p.x += p.vx; p.y += p.vy;
-        if (p.y < -5) { p.y = canvas.height + 5; p.x = Math.random() * canvas.width; }
-        if (p.x < 0) p.x = canvas.width;
-        if (p.x > canvas.width) p.x = 0;
-      });
-      ctx.globalAlpha = 1;
-      raf = requestAnimationFrame(draw);
-    };
-    draw();
-    return () => cancelAnimationFrame(raf);
-  }, []);
-  useEffect(() => { const cleanup = init(); return cleanup; }, [init]);
-  return <canvas ref={canvasRef} className="absolute inset-0 h-full w-full pointer-events-none" aria-hidden="true" />;
+/* Shared field styling: "field-dark" well with a leading icon. */
+const fieldClass = (hasError: boolean, extra?: string) =>
+  cn(
+    'field-dark h-12 pl-11 font-medium shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)] hover:border-white/20',
+    hasError && 'border-rose-400/60 bg-rose-500/[0.07] focus:border-rose-400 focus:shadow-[0_0_0_4px_rgba(251,113,133,0.18)]',
+    extra,
+  );
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return (
+    <p id={id} className="animate-rise mt-2 flex items-start gap-1.5 text-xs font-medium text-rose-300">
+      <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>{message}</span>
+    </p>
+  );
 }
 
 /* ── Left decorative panel ── */
 function LeftPanel() {
   return (
-    <div className="relative hidden lg:flex flex-col overflow-hidden" style={{ background: '#030407', minHeight: '100vh' }}>
-      {/* Background photo */}
-      <div className="absolute inset-0">
-        <img src={asset('/img/tutor-teaching.jpg')} alt="" aria-hidden="true" className="h-full w-full object-cover object-center" />
-        <div className="absolute inset-0" style={{ background: 'linear-gradient(135deg, rgba(3,4,7,0.93) 0%, rgba(3,4,7,0.78) 50%, rgba(21,88,201,0.6) 100%)' }} />
-      </div>
-      {/* Grid */}
-      <div className="absolute inset-0 opacity-[0.04] pointer-events-none">
-        <svg className="h-full w-full" xmlns="http://www.w3.org/2000/svg">
-          <defs><pattern id="lgrid" width="48" height="48" patternUnits="userSpaceOnUse">
-            <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#1558C9" strokeWidth="1"/>
-          </pattern></defs>
-          <rect width="100%" height="100%" fill="url(#lgrid)" />
-        </svg>
-      </div>
-      {/* Glow blobs */}
-      <div className="absolute left-0 top-1/4 h-72 w-72 rounded-full blur-[100px] pointer-events-none" style={{ background: 'rgba(21,88,201,0.2)' }} />
-      <div className="absolute right-0 bottom-1/4 h-56 w-56 rounded-full blur-[80px] pointer-events-none" style={{ background: 'rgba(212,255,36,0.07)' }} />
-      <Particles />
-
-      <div className="relative z-10 flex flex-col justify-between h-full p-10">
-        {/* Logo */}
-        <Link to="/" className="flex items-center gap-3">
-          <LogoMark className="h-14 w-14" />
-          <span className="font-display text-xl font-extrabold tracking-tight text-white">TutorUG</span>
-        </Link>
-
-        {/* Hero text */}
-        <div className="my-auto py-12">
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full px-4 py-1.5" style={{ background: 'rgba(21,88,201,0.25)', border: '1px solid rgba(21,88,201,0.4)' }}>
-            <Sparkles className="h-3.5 w-3.5" style={{ color: '#D4FF24' }} />
-            <span className="text-xs font-bold" style={{ color: '#D4FF24' }}>Uganda's #1 peer tutoring platform</span>
-          </div>
-          <h2 className="text-4xl font-black leading-tight text-white xl:text-5xl">
-            Welcome back.<br />
-            <span style={{ color: '#D4FF24' }}>Your next session</span><br />
-            is waiting.
-          </h2>
-          <p className="mt-4 text-lg text-white/60 max-w-sm">
-            Pick up right where you left off with your study partners.
-          </p>
-
-          {/* Info cards */}
-          <div className="mt-10 flex flex-col gap-4 max-w-sm">
-            <div className="flex items-center gap-4 rounded-2xl px-5 py-4" style={{ background: 'rgba(3,4,7,0.7)', backdropFilter: 'blur(12px)', border: '1px solid rgba(21,88,201,0.4)' }}>
-              <div className="grid h-12 w-12 flex-shrink-0 place-items-center rounded-xl" style={{ background: '#1558C9' }}>
-                <Star className="h-5 w-5 fill-current" style={{ color: '#D4FF24' }} />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="font-bold text-white text-sm">Find a peer who aced it</p>
-                <p className="text-xs text-white/50 mt-0.5">Browse real tutor profiles, rates and availability.</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-4 rounded-2xl px-5 py-4" style={{ background: 'rgba(3,4,7,0.7)', backdropFilter: 'blur(12px)', border: '1px solid rgba(212,255,36,0.2)' }}>
-              <div className="grid h-10 w-10 flex-shrink-0 place-items-center rounded-xl" style={{ background: 'rgba(212,255,36,0.15)' }}>
-                <Shield className="h-5 w-5" style={{ color: '#D4FF24' }} />
-              </div>
-              <div>
-                <p className="font-bold text-white text-sm">Book with confidence</p>
-                <p className="text-xs text-white/50 mt-0.5">Sessions protected by escrow</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-4 rounded-2xl px-5 py-4" style={{ background: 'rgba(3,4,7,0.7)', backdropFilter: 'blur(12px)', border: '1px solid rgba(21,88,201,0.3)' }}>
-              <div className="grid h-10 w-10 flex-shrink-0 place-items-center rounded-xl" style={{ background: 'rgba(21,88,201,0.25)' }}>
-                <ShieldCheck className="h-5 w-5" style={{ color: '#1558C9' }} />
-              </div>
-              <div>
-                <p className="font-bold text-white text-sm">Pay per session</p>
-                <p className="text-xs text-white/50 mt-0.5">MTN MoMo &amp; Airtel Money</p>
-              </div>
-            </div>
-          </div>
+    <div className="relative hidden p-4 lg:block">
+      <div className="sticky top-4 flex min-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-[2rem] border border-white/10 shadow-[0_40px_100px_-40px_rgba(21,88,201,0.6)]">
+        {/* Background photo */}
+        <div className="absolute inset-0">
+          <img src={asset('/img/tutor-teaching.jpg')} alt="" aria-hidden="true" width={1067} height={1600} decoding="async" className="h-full w-full object-cover object-center" />
+          <div className="absolute inset-0 bg-[linear-gradient(160deg,rgba(3,4,7,0.92)_0%,rgba(3,4,7,0.72)_45%,rgba(13,61,138,0.78)_100%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(36rem_24rem_at_100%_0%,rgba(212,255,36,0.12),transparent_60%),radial-gradient(30rem_22rem_at_0%_100%,rgba(95,143,255,0.35),transparent_60%)]" />
         </div>
+        {/* Grid */}
+        <div
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.05)_1px,transparent_1px)] bg-[size:44px_44px] [mask-image:radial-gradient(ellipse_at_70%_30%,black,transparent_70%)]"
+          aria-hidden="true"
+        />
+        <ParticleField />
 
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-6 text-xs font-semibold text-white/50" style={{ borderTop: '1px solid rgba(21,88,201,0.25)' }}>
-          <span>Peer-to-peer tutoring</span>
-          <span>Escrow-protected payments</span>
-          <span>No subscription</span>
+        <div className="relative z-10 flex h-full flex-col p-10 xl:p-12">
+          {/* Logo */}
+          <Link to="/" className="flex w-fit items-center gap-3 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-volt-400">
+            <LogoMark className="h-12 w-12" />
+            <span className="font-display text-xl font-extrabold tracking-tight text-white">TutorUG</span>
+          </Link>
+
+          {/* Hero text */}
+          <div className="my-auto py-8">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3.5 py-1.5 text-xs font-bold text-volt-400 backdrop-blur">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              Uganda's #1 peer tutoring platform
+            </span>
+            <h2 className="mt-6 font-display text-4xl font-extrabold leading-[1.05] tracking-tight text-white xl:text-5xl">
+              Welcome back.<br />
+              <span className="text-gradient">Your next session</span><br />
+              is waiting.
+            </h2>
+            <p className="mt-5 max-w-md text-lg leading-relaxed text-white/70">
+              Pick up right where you left off with your study partners.
+            </p>
+
+            {/* Layered glass composition */}
+            <div className="relative mt-12 max-w-md">
+              <figure className="glass p-6 pt-7 shadow-[0_30px_60px_-24px_rgba(0,0,0,0.9)]">
+                <Quote className="h-7 w-7 text-volt-400/70" aria-hidden="true" />
+                <blockquote className="mt-3 text-sm leading-relaxed text-white/85">
+                  “I was about to fail Database Systems until I found a tutor who had taken the same
+                  unit the year before. We worked through past papers together, and the fee stayed in
+                  escrow until the session was done.”
+                </blockquote>
+                <figcaption className="mt-5 flex items-center gap-3">
+                  <Avatar name="Ssemwogerere Brian" src={asset('/img/student-brian.jpg')} size="sm" className="ring-2 ring-white/20" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-white">Ssemwogerere Brian</p>
+                    <p className="text-xs text-white/55">Kyambogo University · BIT Yr 3</p>
+                  </div>
+                  <span className="ml-auto inline-flex items-center gap-0.5" aria-label="Rated 5 out of 5">
+                    {[0, 1, 2, 3, 4].map((i) => (
+                      <Star key={i} className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
+                    ))}
+                  </span>
+                </figcaption>
+              </figure>
+
+              {/* Floating stat card */}
+              <div className="glass-strong absolute -top-7 right-4 flex bg-[#0d1a36] xl:-right-10 items-center gap-3 px-4 py-3 xl:-right-14">
+                <span className="icon-tile icon-tile-emerald h-10 w-10 rounded-xl">
+                  <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-sm font-bold text-white">Book with confidence</p>
+                  <p className="text-xs text-white/60">Sessions protected by escrow</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Feature row */}
+            <ul className="mt-4 grid max-w-md grid-cols-2 gap-3">
+              <li className="glass flex items-start gap-3 rounded-2xl p-3.5">
+                <span className="icon-tile icon-tile-cobalt h-9 w-9 rounded-lg">
+                  <GraduationCap className="h-4.5 w-4.5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold leading-tight text-white">Find a peer who aced it</p>
+                  <p className="mt-0.5 text-xs leading-snug text-white/55">Browse real tutor profiles, rates and availability.</p>
+                </div>
+              </li>
+              <li className="glass flex items-start gap-3 rounded-2xl p-3.5">
+                <span className="icon-tile icon-tile-volt h-9 w-9 rounded-lg">
+                  <Smartphone className="h-4.5 w-4.5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold leading-tight text-white">Pay per session</p>
+                  <p className="mt-0.5 text-xs leading-snug text-white/55">MTN MoMo &amp; Airtel Money</p>
+                </div>
+              </li>
+            </ul>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 pt-5 text-xs font-semibold text-white/55">
+            <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-volt-400" aria-hidden="true" />Peer-to-peer tutoring</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />Escrow-protected payments</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-cobalt-400" aria-hidden="true" />No subscription</span>
+          </div>
         </div>
       </div>
     </div>
@@ -150,6 +152,9 @@ function LeftPanel() {
 
 export function LoginPageNew() {
   const navigate = useNavigate();
+  const location = useLocation();
+  // RequireAuth stores where the visitor was heading; send them back there.
+  const redirectTo = safeRedirectPath((location.state as { from?: unknown } | null)?.from);
   const { login, status, user } = useAuth();
   const toast = useToast();
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -164,10 +169,9 @@ export function LoginPageNew() {
 
   useEffect(() => {
     if (status === 'authenticated' && user) {
-      const dest = user.role === 'ADMIN' ? '/admin' : user.role === 'TUTOR' ? '/tutor/dashboard' : '/student/dashboard';
-      navigate(dest, { replace: true });
+      navigate(redirectTo ?? homePathFor(user.role), { replace: true });
     }
-  }, [status, user, navigate]);
+  }, [status, user, navigate, redirectTo]);
 
   if (status === 'authenticated' && user) return null;
 
@@ -176,8 +180,7 @@ export function LoginPageNew() {
     try {
       const account = await login({ email: values.email.trim(), password: values.password });
       toast.success(`Welcome back, ${firstName(account.fullName)}!`);
-      const dest = account.role === 'ADMIN' ? '/admin' : account.role === 'TUTOR' ? '/tutor/dashboard' : '/student/dashboard';
-      navigate(dest, { replace: true });
+      navigate(redirectTo ?? homePathFor(account.role), { replace: true });
     } catch (error) {
       const appError = toAppError(error);
       setSubmitError(appError.message || "That email or password isn't right. Try again or reset your password.");
@@ -185,136 +188,146 @@ export function LoginPageNew() {
   });
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-2" style={{ background: '#030407' }}>
+    <div className="app-ambient grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
       <LeftPanel />
 
       {/* Right — form panel */}
-      <div className="flex flex-col justify-center px-6 py-12 sm:px-10 lg:px-16" style={{ background: '#030407' }}>
+      <div className="relative flex flex-col justify-center px-5 py-10 sm:px-10 lg:px-14">
         {/* Mobile header */}
-        <div className="mb-8 flex items-center justify-between lg:hidden">
+        <div className="mx-auto mb-8 flex w-full max-w-md items-center justify-between lg:hidden">
           <Link to="/" className="flex items-center gap-2.5">
-            <LogoMark className="h-11 w-11" />
+            <LogoMark className="h-10 w-10" />
             <span className="font-display text-lg font-extrabold text-white">TutorUG</span>
           </Link>
-          <Link to="/" className="text-sm text-white/50 transition hover:text-white">← Home</Link>
+          <Link to="/" className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-sm font-semibold text-white/70 transition hover:text-white">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Home
+          </Link>
         </div>
 
-        <div className="mx-auto w-full max-w-md">
+        <div className="animate-rise mx-auto w-full max-w-md">
           {/* Heading */}
-          <div className="mb-8">
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full px-4 py-1.5" style={{ background: 'rgba(21,88,201,0.2)', border: '1px solid rgba(21,88,201,0.4)' }}>
-              <Sparkles className="h-3.5 w-3.5" style={{ color: '#D4FF24' }} />
-              <span className="text-xs font-bold" style={{ color: '#D4FF24' }}>Welcome back</span>
-            </div>
-            <h1 className="text-4xl font-black text-white">Log in</h1>
-            <p className="mt-2 text-white/55">Access your university study sessions</p>
+          <div className="mb-7">
+            <p className="eyebrow">Welcome back</p>
+            <h1 className="mt-3 font-display text-4xl font-extrabold tracking-tight text-white sm:text-[2.75rem]">Log in</h1>
+            <p className="mt-2 text-white/60">Access your university study sessions</p>
           </div>
 
           {/* Form card */}
-          <div className="rounded-3xl p-8" style={{ background: 'rgba(21,88,201,0.08)', border: '1px solid rgba(21,88,201,0.3)' }}>
+          <div className="glass-strong ring-gradient rounded-[1.75rem] p-6 sm:p-8">
             <form onSubmit={onSubmit} noValidate className="space-y-5">
               {submitError && (
-                <div className="rounded-xl p-4 text-sm font-medium" style={{ background: 'rgba(255,60,60,0.1)', border: '1px solid rgba(255,60,60,0.3)', color: '#ff6b6b' }}>
-                  {submitError}
+                <div role="alert" className="flex items-start gap-3 rounded-2xl border border-rose-400/30 bg-[linear-gradient(135deg,rgba(244,63,94,0.14),rgba(244,63,94,0.03))] p-3.5 text-sm font-medium text-rose-200">
+                  <span className="icon-tile icon-tile-rose h-8 w-8 rounded-lg">
+                    <AlertCircle className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <span className="pt-1.5">{submitError}</span>
                 </div>
               )}
 
               {/* Email */}
               <div>
-                <label className="mb-1.5 block text-sm font-semibold text-white/80">Email address</label>
-                <div className="relative">
-                  <Mail className="absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-white/30" style={{ width: '18px', height: '18px' }} />
+                <label htmlFor="login-email" className="mb-2 block text-sm font-semibold text-white/85">Email address</label>
+                <div className="group relative">
+                  <Mail className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-white/40 transition group-focus-within:text-cobalt-300" aria-hidden="true" />
                   <input
+                    id="login-email"
                     type="email"
                     placeholder="you@university.ac.ug"
                     autoComplete="email"
-                    className="h-12 w-full rounded-xl pl-10 pr-4 text-sm font-medium text-white placeholder-white/25 outline-none transition focus:ring-2 focus:ring-[#1558C9]"
-                    style={{ background: 'rgba(255,255,255,0.05)', border: errors.email ? '1px solid rgba(255,60,60,0.5)' : '1px solid rgba(21,88,201,0.4)' }}
+                    aria-invalid={errors.email ? true : undefined}
+                    aria-describedby={errors.email ? 'login-email-error' : undefined}
+                    className={fieldClass(!!errors.email, 'pr-4')}
                     {...register('email')}
                   />
                 </div>
-                {errors.email && <p className="mt-1.5 text-xs font-medium" style={{ color: '#ff6b6b' }}>{errors.email.message}</p>}
+                <FieldError id="login-email-error" message={errors.email?.message} />
               </div>
 
               {/* Password */}
               <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label className="text-sm font-semibold text-white/80">Password</label>
-                  <Link to="/forgot-password" className="text-xs font-bold transition hover:opacity-80" style={{ color: '#D4FF24' }}>
+                <div className="mb-2 flex items-center justify-between">
+                  <label htmlFor="login-password" className="text-sm font-semibold text-white/85">Password</label>
+                  <Link to="/forgot-password" className="rounded text-xs font-bold text-volt-400 transition hover:text-volt-300 hover:underline">
                     Forgot password?
                   </Link>
                 </div>
-                <div className="relative">
-                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/30" style={{ width: '18px', height: '18px' }} />
+                <div className="group relative">
+                  <Lock className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-white/40 transition group-focus-within:text-cobalt-300" aria-hidden="true" />
                   <input
+                    id="login-password"
                     type={showPassword ? 'text' : 'password'}
                     placeholder="Enter your password"
                     autoComplete="current-password"
-                    className="h-12 w-full rounded-xl pl-10 pr-12 text-sm font-medium text-white placeholder-white/25 outline-none transition focus:ring-2 focus:ring-[#1558C9]"
-                    style={{ background: 'rgba(255,255,255,0.05)', border: errors.password ? '1px solid rgba(255,60,60,0.5)' : '1px solid rgba(21,88,201,0.4)' }}
+                    aria-invalid={errors.password ? true : undefined}
+                    aria-describedby={errors.password ? 'login-password-error' : undefined}
+                    className={fieldClass(!!errors.password, 'pr-12')}
                     {...register('password')}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/30 transition hover:text-white/60"
+                    className="absolute right-1.5 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl text-white/45 transition hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-volt-400"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
-                    {showPassword ? <EyeOff style={{ width: '18px', height: '18px' }} /> : <Eye style={{ width: '18px', height: '18px' }} />}
+                    {showPassword ? <EyeOff className="h-[18px] w-[18px]" aria-hidden="true" /> : <Eye className="h-[18px] w-[18px]" aria-hidden="true" />}
                   </button>
                 </div>
-                {errors.password && <p className="mt-1.5 text-xs font-medium" style={{ color: '#ff6b6b' }}>{errors.password.message}</p>}
+                <FieldError id="login-password-error" message={errors.password?.message} />
               </div>
 
               {/* Submit */}
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="group mt-2 flex h-12 w-full items-center justify-center gap-3 rounded-xl text-base font-bold transition hover:opacity-90 hover:scale-[1.02] disabled:opacity-60 disabled:cursor-not-allowed"
-                style={{ background: '#D4FF24', color: '#030407' }}
+                className="btn-sheen group mt-1 flex h-12 w-full items-center justify-center gap-2.5 rounded-xl bg-gradient-to-b from-volt-300 to-volt-400 text-base font-bold text-night-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_14px_34px_-12px_rgba(212,255,36,0.8)] transition duration-200 hover:-translate-y-px hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_18px_40px_-12px_rgba(212,255,36,0.95)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-volt-400 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
               >
                 {isSubmitting ? 'Signing in…' : 'Log in'}
-                {!isSubmitting && <ArrowRight className="h-5 w-5 transition group-hover:translate-x-1" />}
+                {!isSubmitting && <ArrowRight className="h-5 w-5 transition group-hover:translate-x-1" aria-hidden="true" />}
               </button>
 
               {/* Security note */}
-              <p className="flex items-center justify-center gap-1.5 text-center text-xs text-white/35">
-                <ShieldCheck style={{ width: '14px', height: '14px' }} />
+              <p className="flex items-center justify-center gap-1.5 text-center text-xs text-white/50">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
                 Your data is encrypted and secured
               </p>
 
               {/* Demo */}
               {DEMO_MODE && (
-                <div>
+                <div className="border-t border-white/[0.08] pt-5">
                   <button
                     type="button"
                     onClick={() => setShowDemo(!showDemo)}
-                    className="w-full text-center text-xs font-semibold transition hover:opacity-80"
-                    style={{ color: '#D4FF24' }}
+                    aria-expanded={showDemo}
+                    className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl text-xs font-semibold text-volt-400 transition hover:bg-volt-400/[0.06]"
                   >
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                     {showDemo ? 'Hide demo accounts ↑' : 'Try a demo account ↓'}
                   </button>
                   {showDemo && (
-                    <div className="mt-3 rounded-2xl p-4" style={{ background: 'rgba(212,255,36,0.06)', border: '1px solid rgba(212,255,36,0.2)' }}>
-                      <div className="flex flex-col gap-2 sm:flex-row">
+                    <div className="animate-rise mt-3 rounded-2xl border border-volt-400/20 bg-volt-400/[0.04] p-3">
+                      <div className="grid gap-2 sm:grid-cols-2">
                         <button
                           type="button"
                           onClick={() => { setValue('email', 'mary.demo@tutorug.ug'); setValue('password', 'Demo1234'); }}
-                          className="flex-1 rounded-xl px-4 py-2 text-xs font-bold transition hover:opacity-90"
-                          style={{ background: 'rgba(21,88,201,0.3)', color: 'white', border: '1px solid rgba(21,88,201,0.5)' }}
+                          className="glass glass-hover flex items-center gap-3 rounded-xl px-3 py-2.5 text-left"
                         >
-                          Student demo
+                          <span className="icon-tile icon-tile-cobalt h-8 w-8 rounded-lg">
+                            <GraduationCap className="h-4 w-4" aria-hidden="true" />
+                          </span>
+                          <span className="text-xs font-bold text-white">Student demo</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => { setValue('email', 'sarah.demo@tutorug.ug'); setValue('password', 'Demo1234'); }}
-                          className="flex-1 rounded-xl px-4 py-2 text-xs font-bold transition hover:opacity-90"
-                          style={{ background: 'rgba(21,88,201,0.3)', color: 'white', border: '1px solid rgba(21,88,201,0.5)' }}
+                          className="glass glass-hover flex items-center gap-3 rounded-xl px-3 py-2.5 text-left"
                         >
-                          Tutor demo
+                          <span className="icon-tile icon-tile-volt h-8 w-8 rounded-lg">
+                            <UserRound className="h-4 w-4" aria-hidden="true" />
+                          </span>
+                          <span className="text-xs font-bold text-white">Tutor demo</span>
                         </button>
                       </div>
-                      <p className="mt-2 text-xs text-white/35 text-center">Password: Demo1234</p>
+                      <p className="mt-2.5 text-center text-xs text-white/50">Password: <span className="font-mono text-white/75">Demo1234</span></p>
                     </div>
                   )}
                 </div>
@@ -323,14 +336,14 @@ export function LoginPageNew() {
           </div>
 
           {/* Sign up */}
-          <p className="mt-6 text-center text-sm text-white/50">
+          <p className="mt-7 text-center text-sm text-white/60">
             Don't have an account?{' '}
-            <Link to="/register" className="font-bold transition hover:opacity-80" style={{ color: '#D4FF24' }}>
+            <Link to="/register" className="font-bold text-volt-400 transition hover:text-volt-300 hover:underline">
               Create one free
             </Link>
           </p>
-          <p className="mt-3 hidden text-center text-xs text-white/25 lg:block">
-            <Link to="/" className="transition hover:text-white/50">← Back to home</Link>
+          <p className="mt-3 hidden text-center text-xs lg:block">
+            <Link to="/" className="text-white/50 transition hover:text-white">← Back to home</Link>
           </p>
         </div>
       </div>

@@ -19,5 +19,9 @@ public record TutorResponse(
         String location,
         String avatarUrl,
         List<AvailabilityResponse> availability,
-        List<ReviewResponse> reviews) {
+        List<ReviewResponse> reviews,
+        boolean verified,
+        boolean featured,
+        /** Units passed in the entrance assessment; separate from student ratings. */
+        List<AssessedUnitResponse> assessedUnits) {
 }

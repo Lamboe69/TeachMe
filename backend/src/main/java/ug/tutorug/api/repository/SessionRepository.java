@@ -26,21 +26,41 @@ public interface SessionRepository extends JpaRepository<TutoringSession, String
     List<TutoringSession> findByStatusAndScheduledAtBefore(
             SessionStatus status, LocalDateTime cutoff);
 
+    List<TutoringSession> findByStatusAndScheduledAtBetween(
+            SessionStatus status, LocalDateTime from, LocalDateTime to);
+
     /**
-     * Returns true when the tutor already has an ACCEPTED session whose time
-     * window overlaps the proposed [start, start+duration) slot.
-     * Uses a simple point-in-interval check: the new session starts inside an
-     * existing session, or an existing session starts inside the new session.
+     * Returns true when the tutor already has an ACCEPTED session (other than
+     * {@code excludeId}) whose time window overlaps the proposed
+     * [start, start+duration) slot. Pass an id that matches nothing (e.g. "")
+     * to check every session.
      */
     @Query("""
             select (count(s) > 0) from TutoringSession s
             where s.tutor.id = :tutorId
               and s.status = ug.tutorug.api.domain.SessionStatus.ACCEPTED
+              and s.id <> :excludeId
               and s.scheduledAt < :newEnd
-              and :newStart < function('DATEADD', 'MINUTE', s.durationMinutes, s.scheduledAt)
+              and :newStart < timestampadd(MINUTE, s.durationMinutes, s.scheduledAt)
             """)
     boolean tutorHasOverlap(
             @Param("tutorId") String tutorId,
             @Param("newStart") LocalDateTime newStart,
-            @Param("newEnd") LocalDateTime newEnd);
+            @Param("newEnd") LocalDateTime newEnd,
+            @Param("excludeId") String excludeId);
+
+    long countByStatus(SessionStatus status);
+
+    @Query("select count(s) from TutoringSession s where s.student.id = :userId or s.tutor.id = :userId")
+    long countInvolving(@Param("userId") String userId);
+
+    List<TutoringSession> findByStatus(SessionStatus status);
+
+    /** [studentId, count] rows, for the admin user list (avoids one query per user). */
+    @Query("select s.student.id, count(s) from TutoringSession s group by s.student.id")
+    List<Object[]> countGroupedByStudent();
+
+    /** [tutorId, count] rows, for the admin user list. */
+    @Query("select s.tutor.id, count(s) from TutoringSession s group by s.tutor.id")
+    List<Object[]> countGroupedByTutor();
 }

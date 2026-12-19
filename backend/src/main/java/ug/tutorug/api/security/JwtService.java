@@ -11,6 +11,8 @@ import java.util.Optional;
 import javax.crypto.SecretKey;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
 import ug.tutorug.api.config.AppProperties;
 import ug.tutorug.api.domain.User;
@@ -28,18 +30,25 @@ public class JwtService {
     private final long expirationMillis;
     private final String issuer;
 
-    public JwtService(AppProperties properties) {
+    public JwtService(AppProperties properties, Environment environment) {
         AppProperties.Jwt jwt = properties.getJwt();
         String secret = jwt.getSecret();
+        boolean devOrTest = environment.acceptsProfiles(Profiles.of("dev", "test"));
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException(
+                    "JWT_SECRET is not set. Set it to a random value of at least 32 characters "
+                            + "(for local development, run with the 'dev' profile).");
+        }
         if (DEFAULT_SECRET.equals(secret)) {
-            String profile = System.getenv("SPRING_PROFILES_ACTIVE");
-            boolean isProd = profile != null && (profile.contains("prod") || profile.contains("postgres"));
-            if (isProd) {
+            if (!devOrTest) {
                 throw new IllegalStateException(
-                        "JWT_SECRET must be set to a strong random value in production. "
-                                + "The default development secret must never be used outside local dev.");
+                        "The default development JWT secret is only allowed with the 'dev' or 'test' "
+                                + "profile. Set JWT_SECRET to a strong random value.");
             }
-            log.warn("[SECURITY] Using the default JWT secret. Set JWT_SECRET before deploying.");
+            log.warn("[SECURITY] Using the default development JWT secret (dev/test profile only).");
+        }
+        if (secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException("JWT_SECRET must be at least 32 bytes long.");
         }
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expirationMillis = jwt.getExpirationMinutes() * 60_000L;
@@ -83,6 +92,18 @@ public class JwtService {
                 .filter(claims -> !CHAT_SCOPE.equals(claims.get("scope", String.class)))
                 .map(Claims::getSubject);
     }
+
+    /** Returns userId + role from an access token, or empty when invalid. */
+    public Optional<UserClaims> extractUserClaims(String token) {
+        return parseClaims(token)
+                .filter(claims -> !CHAT_SCOPE.equals(claims.get("scope", String.class)))
+                .map(claims -> {
+                    String role = claims.get("role", String.class);
+                    return new UserClaims(claims.getSubject(), role != null ? role : "STUDENT");
+                });
+    }
+
+    public record UserClaims(String userId, String role) {}
 
     /** Resolve a chat ticket and the session it was issued for. */
     public Optional<ChatTicket> extractChatTicket(String token) {

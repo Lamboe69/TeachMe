@@ -4,15 +4,19 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "reviews")
+@Table(name = "reviews",
+        indexes = @Index(name = "idx_reviews_tutor_created", columnList = "tutor_id, created_at"),
+        uniqueConstraints = @UniqueConstraint(name = "uk_reviews_session", columnNames = "session_id"))
 public class Review {
 
     @Id
@@ -43,6 +47,13 @@ public class Review {
 
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
+
+    /** Hidden by an admin: excluded from public lists and from the tutor's rating. */
+    @Column(nullable = false)
+    private boolean hidden;
+
+    @Column(length = 500)
+    private String hiddenReason;
 
     public String getId() {
         return id;
@@ -98,5 +109,21 @@ public class Review {
 
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public boolean isHidden() {
+        return hidden;
+    }
+
+    public void setHidden(boolean hidden) {
+        this.hidden = hidden;
+    }
+
+    public String getHiddenReason() {
+        return hiddenReason;
+    }
+
+    public void setHiddenReason(String hiddenReason) {
+        this.hiddenReason = hiddenReason;
     }
 }

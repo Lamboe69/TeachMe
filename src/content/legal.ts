@@ -111,13 +111,14 @@ export const LEGAL_DOCUMENTS: Record<LegalSlug, LegalDocument> = {
     slug: 'privacy',
     title: 'Privacy Policy',
     summary: 'What personal information TutorUG collects, why we collect it, and how we protect it.',
-    updated: '15 November 2026',
+    updated: '19 December 2026',
     sections: [
       {
         heading: '1. Information we collect',
         bullets: [
           'Account details: your name, email address, password (stored hashed) and role.',
           'Profile details: your bio, phone number, subjects, rate, location and availability.',
+          'Tutor assessments: the lecture notes you upload, your quiz answers and marks, and how often you left the page or pasted during the quiz.',
           'Activity: sessions booked, messages sent within a session, reviews and wallet transactions.',
           'Technical data: basic device and log information used to keep the service secure.',
         ],
@@ -140,7 +141,7 @@ export const LEGAL_DOCUMENTS: Record<LegalSlug, LegalDocument> = {
       {
         heading: '4. Sharing with third parties',
         paragraphs: [
-          'We share the minimum necessary information with our mobile-money providers (MTN and Airtel) to process top-ups and withdrawals, and with infrastructure providers who host the service on our behalf. We do not sell your personal data.',
+          'We share the minimum necessary information with our mobile-money providers (MTN and Airtel) to process top-ups and withdrawals, and with infrastructure providers who host the service on our behalf. If you take a tutor assessment, your lecture notes and written answers are processed by our AI provider (Anthropic) to write and mark the quiz. We do not sell your personal data.',
         ],
       },
       {

@@ -1,45 +1,93 @@
+# Base configuration = production-safe defaults.
+# Local development uses the `dev` profile (see application-dev.yml), which
+# `mvn spring-boot:run` activates automatically. Any other way of starting the
+# API (a packaged jar, Docker, a host) gets these safe settings and must be
+# given a real database and JWT secret through environment variables.
 server:
   port: ${PORT:8080}
   error:
     include-message: on-param
     include-binding-errors: on-param
+  forward-headers-strategy: native
 
 spring:
   application:
     name: tutorug-api
   datasource:
-    url: jdbc:h2:mem:tutorug;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
-    driver-class-name: org.h2.Driver
-    username: sa
-    password: ""
+    # Required outside dev: startup fails fast if JDBC_DATABASE_URL is missing.
+    url: ${JDBC_DATABASE_URL}
+    username: ${JDBC_DATABASE_USERNAME:tutorug}
+    password: ${JDBC_DATABASE_PASSWORD}
   jpa:
     hibernate:
-      ddl-auto: create-drop
+      # Schema is owned by Flyway (src/main/resources/db/migration).
+      ddl-auto: validate
     open-in-view: false
     properties:
       hibernate:
         jdbc:
           time_zone: UTC
+  flyway:
+    enabled: true
+  servlet:
+    multipart: # lecture notes: 5 MB a file, 15 MB together (checked in AssessmentService)
+      max-file-size: 6MB
+      max-request-size: 17MB
   h2:
     console:
-      enabled: ${H2_CONSOLE_ENABLED:false}
-      path: /h2-console
+      enabled: false
   jackson:
     serialization:
       write-dates-as-timestamps: false
+  # Mail is skipped when MAIL_HOST is empty.
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+management:
+  health:
+    # Email is optional and best-effort; an SMTP outage must not mark the API unhealthy.
+    mail:
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
 
 app:
+  public-url: ${APP_PUBLIC_URL:http://localhost:5173}
   jwt:
-    secret: ${JWT_SECRET:tutorug-development-secret-change-me-please-1234567890}
+    # Required outside dev/test: startup fails if unset or left at the dev default.
+    secret: ${JWT_SECRET:}
     expiration-minutes: ${JWT_EXPIRATION_MINUTES:1440}
     issuer: tutorug
   platform-fee-percent: ${PLATFORM_FEE_PERCENT:10}
   time-zone: ${APP_TIME_ZONE:Africa/Kampala}
+  admin:
+    bootstrap-email: ${ADMIN_BOOTSTRAP_EMAIL:}
+    bootstrap-password: ${ADMIN_BOOTSTRAP_PASSWORD:}
   wallet:
-    # Local/demo only: allow top-ups without a verified mobile-money callback.
-    # MUST be false in any environment that handles real money.
-    allow-simulated-top-up: ${ALLOW_SIMULATED_TOP_UP:true}
+    # Credits top-ups / pays withdrawals without a real mobile-money provider.
+    # Off by default; only the dev profile turns it on.
+    allow-simulated-top-up: ${ALLOW_SIMULATED_TOP_UP:false}
+  ai:
+    # Writes and marks tutor assessments. "claude" needs ANTHROPIC_API_KEY;
+    # "stand-in" is for development only: it marks by answer length.
+    provider: ${AI_PROVIDER:claude}
+    model: ${AI_MODEL:claude-opus-5-5}
+  dev-seed:
+    # Demo data for local development only; DevDataSeeder also requires the dev profile.
+    enabled: false
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:4173,http://localhost:3000,https://lamboe69.github.io}
-  seed:
-    enabled: ${SEED_DEMO_DATA:true}

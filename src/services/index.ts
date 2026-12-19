@@ -1,6 +1,9 @@
 import { DEMO_MODE } from '@/app/config';
 import type { Services } from './types';
 
+import * as realAdmin from './api/admin.service';
+import * as realAnnouncements from './api/announcements.service';
+import * as realAssessments from './api/assessments.service';
 import * as realAuth from './api/auth.service';
 import * as realReviews from './api/reviews.service';
 import * as realSessions from './api/sessions.service';
@@ -8,12 +11,7 @@ import * as realTutors from './api/tutors.service';
 import * as realUsers from './api/users.service';
 import * as realWallet from './api/wallet.service';
 
-import * as demoAuth from './demo/auth.service';
-import * as demoReviews from './demo/reviews.service';
-import * as demoSessions from './demo/sessions.service';
-import * as demoTutors from './demo/tutors.service';
-import * as demoUsers from './demo/users.service';
-import * as demoWallet from './demo/wallet.service';
+import { demoServices } from './demo';
 
 /**
  * The single entry point the UI talks to.
@@ -22,24 +20,22 @@ import * as demoWallet from './demo/wallet.service';
  * banner so nobody mistakes sample data for real database records. Turning
  * `VITE_DEMO_MODE` off swaps in the live Spring Boot services — no component
  * changes are required.
+ *
+ * `DEMO_MODE` is a build-time constant (see `__DEMO_MODE__` in
+ * vite.config.ts), so a live build folds this ternary and tree-shakes the
+ * demo services and their sample data out of the bundle entirely.
  */
 
 const liveServices: Services = {
+  admin: realAdmin,
+  announcements: realAnnouncements,
+  assessments: realAssessments,
   auth: realAuth,
   tutors: realTutors,
   sessions: realSessions,
   reviews: realReviews,
   users: realUsers,
   wallet: realWallet,
-};
-
-const demoServices: Services = {
-  auth: demoAuth,
-  tutors: demoTutors,
-  sessions: demoSessions,
-  reviews: demoReviews,
-  users: demoUsers,
-  wallet: demoWallet,
 };
 
 export const services: Services = DEMO_MODE ? demoServices : liveServices;

@@ -1,3 +1,5 @@
+import type { AssessedUnit } from '@/services/assessment.types';
+
 /**
  * Domain models used across the Tutor UG frontend.
  */
@@ -37,6 +39,12 @@ export interface TutorSummary {
   location: string | null;
   avatarUrl: string | null;
   availability?: AvailabilitySlot[] | null;
+  /** Checked by an admin; shown as a "Verified" badge. */
+  verified?: boolean;
+  /** Promoted by an admin; listed first in search. */
+  featured?: boolean;
+  /** Units passed in the entrance assessment; separate from student ratings. */
+  assessedUnits?: AssessedUnit[];
 }
 
 export interface Tutor extends TutorSummary {
@@ -49,6 +57,7 @@ export type SessionStatus =
   | 'COMPLETED'
   | 'CANCELLED'
   | 'REJECTED'
+  | 'DISPUTED'
   | 'UNKNOWN';
 
 export interface Session {
@@ -71,6 +80,11 @@ export interface Session {
   cancelledBy: string | null;
   cancellationReason: string | null;
   mutualCancelRequestedBy: string | null;
+  /** Set when a participant reported a problem; the fee is held until an admin resolves it. */
+  disputedBy: string | null;
+  disputedAt: string | null;
+  disputeReason: string | null;
+  disputeResolution: string | null;
 }
 
 export interface SessionMessage {
@@ -120,7 +134,11 @@ export type WalletTransactionType =
   | 'REFUND'
   | 'CANCELLATION_PENALTY'
   | 'CANCELLATION_COMPENSATION'
-  | 'PENALTY_DEBT';
+  | 'PENALTY_DEBT'
+  /** Platform ledger only: TutorUG's fee or penalty share. */
+  | 'PLATFORM_FEE'
+  /** A manual credit or debit made by an admin (mirrored on the platform ledger). */
+  | 'ADJUSTMENT';
 
 export interface Wallet {
   userId: string;
@@ -159,4 +177,20 @@ export interface CancelPreview {
   /** "FAR" (>=24h) | "MID" (6-24h) | "CLOSE" (<6h) */
   tier: 'FAR' | 'MID' | 'CLOSE';
   mutualCancelPending: boolean;
+}
+
+export type AnnouncementAudience = 'ALL' | 'STUDENTS' | 'TUTORS';
+export type AnnouncementTone = 'INFO' | 'SUCCESS' | 'WARNING';
+
+/** A platform-wide message published by an admin, shown as a banner in the app. */
+export interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  audience: AnnouncementAudience;
+  tone: AnnouncementTone;
+  active: boolean;
+  createdAt: string | null;
+  expiresAt: string | null;
+  createdByName: string | null;
 }

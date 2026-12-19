@@ -1,11 +1,16 @@
 import { throwAppError } from '@/utils/apiError';
 import type { Page, Review, Tutor, TutorQuery, TutorSummary } from '@/types';
-import { getDb } from './db';
+import { getDb, isUserSuspended, toPublicReview } from './db';
 
 function delay(ms = 400): Promise<void> {
   return new Promise((resolve) => {
     window.setTimeout(resolve, ms);
   });
+}
+
+/** Students only see units an admin has approved. */
+function publicView(tutor: TutorSummary): TutorSummary {
+  return { ...tutor, assessedUnits: (tutor.assessedUnits ?? []).filter((unit) => unit.approved) };
 }
 
 function matches(tutor: TutorSummary, query: TutorQuery): boolean {
@@ -32,7 +37,13 @@ function matches(tutor: TutorSummary, query: TutorQuery): boolean {
 export async function list(query: TutorQuery = {}): Promise<Page<TutorSummary>> {
   await delay();
   const db = getDb();
-  const filtered = db.tutors.filter((tutor) => matches(tutor, query));
+  // Suspended tutors are hidden from search; featured tutors are listed first.
+  const filtered = db.tutors
+    .filter((tutor) => tutor.verified && !isUserSuspended(tutor.id) && matches(tutor, query))
+    .map((tutor, index) => ({ tutor, index }))
+    .map(({ tutor, index }) => ({ tutor: publicView(tutor), index }))
+    .sort((a, b) => Number(Boolean(b.tutor.featured)) - Number(Boolean(a.tutor.featured)) || a.index - b.index)
+    .map(({ tutor }) => tutor);
 
   const page = query.page ?? 0;
   const size = query.size ?? (filtered.length || 1);
@@ -52,12 +63,17 @@ export async function get(id: string): Promise<Tutor> {
   await delay(300);
   const db = getDb();
   const tutor = db.tutors.find((entry) => entry.id === id);
-  if (!tutor) {
+  // Unverified tutors are visible only to themselves and to admins.
+  const viewer = db.users.find((user) => user.id === db.currentUserId);
+  const mayPreview = viewer?.id === id || viewer?.role === 'ADMIN';
+  if (!tutor || isUserSuspended(tutor.id) || !(tutor.verified || mayPreview)) {
     throwAppError(404, 'We could not find that tutor. They may no longer be on Tutor UG.');
   }
-  const reviews = db.reviews.filter((review) => review.tutorId === tutor.id);
+  const reviews = db.reviews
+    .filter((review) => review.tutorId === tutor.id && !review.hidden)
+    .map(toPublicReview);
   return {
-    ...tutor,
+    ...publicView(tutor),
     rating:
       reviews.length > 0
         ? Math.round((reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length) * 10) /
@@ -71,13 +87,15 @@ export async function get(id: string): Promise<Tutor> {
 export async function getReviews(tutorId: string): Promise<Review[]> {
   await delay(250);
   const db = getDb();
-  return db.reviews.filter((review) => review.tutorId === tutorId);
+  return db.reviews
+    .filter((review) => review.tutorId === tutorId && !review.hidden)
+    .map(toPublicReview);
 }
 
 export async function getSubjects(): Promise<string[]> {
   await delay(150);
   const db = getDb();
   const subjects = new Set<string>();
-  db.tutors.forEach((tutor) => tutor.subjects.forEach((subject) => subjects.add(subject)));
+  db.tutors.filter((tutor) => tutor.verified && !isUserSuspended(tutor.id)).forEach((tutor) => tutor.subjects.forEach((subject) => subjects.add(subject)));
   return Array.from(subjects).sort();
 }

@@ -1,5 +1,6 @@
 import { cn } from '@/utils/cn';
 import { getInitials } from '@/utils/format';
+import { avatarGradient } from '@/utils/avatarGradient';
 
 const SIZES = {
   sm: 'h-9 w-9 text-xs',
@@ -43,13 +44,14 @@ export function Avatar({
   return (
     <span
       className={cn(
-        'grid shrink-0 place-items-center rounded-full font-bold ring-1',
+        'grid shrink-0 place-items-center rounded-full font-bold tracking-wide',
         dark
-          ? 'bg-cobalt-500 text-volt-400 ring-[rgba(21,88,201,0.5)]'
-          : 'bg-brand-100 text-brand-800 ring-brand-200',
+          ? 'text-white ring-2 ring-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_8px_20px_-10px_rgba(0,0,0,0.8)]'
+          : 'bg-brand-100 text-brand-800 ring-1 ring-brand-200',
         dimension,
         className,
       )}
+      style={dark ? { background: avatarGradient(name || '?') } : undefined}
       aria-hidden="true"
     >
       {getInitials(name)}

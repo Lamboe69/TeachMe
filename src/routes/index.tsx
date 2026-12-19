@@ -1,4 +1,5 @@
 import { createBrowserRouter } from 'react-router-dom';
+import { LazyOutlet } from '@/layouts/LazyOutlet';
 import { RootLayout } from '@/layouts/RootLayout';
 import { ErrorFallback } from '@/components/ErrorBoundary';
 import { PublicOnly, RequireAuth, RequireRole, RequireAdmin } from './guards';
@@ -17,6 +18,7 @@ import {
   SessionsPage,
   StudentDashboardPage,
   StudentProfilePage,
+  TutorAssessmentPage,
   TutorAvailabilityPage,
   TutorDashboardPage,
   TutorProfileEditPage,
@@ -91,6 +93,16 @@ export const router = createBrowserRouter([
           <RequireAuth>
             <RequireRole role="TUTOR">
               <TutorProfileEditPage />
+            </RequireRole>
+          </RequireAuth>
+        ),
+      },
+      {
+        path: '/tutor/assessment',
+        element: (
+          <RequireAuth>
+            <RequireRole role="TUTOR">
+              <TutorAssessmentPage />
             </RequireRole>
           </RequireAuth>
         ),
@@ -190,26 +202,26 @@ export const router = createBrowserRouter([
 
   /* ----------------------------------------------- Auth screens */
   {
+    element: <LazyOutlet />,
     errorElement: <ErrorFallback />,
-    path: '/login',
-    element: (
-      <PublicOnly>
-        <LoginPage />
-      </PublicOnly>
-    ),
-  },
-  {
-    errorElement: <ErrorFallback />,
-    path: '/register',
-    element: (
-      <PublicOnly>
-        <RegisterPage />
-      </PublicOnly>
-    ),
-  },
-  {
-    errorElement: <ErrorFallback />,
-    path: '/forgot-password',
-    element: <ForgotPasswordPage />,
+    children: [
+      {
+        path: '/login',
+        element: (
+          <PublicOnly>
+            <LoginPage />
+          </PublicOnly>
+        ),
+      },
+      {
+        path: '/register',
+        element: (
+          <PublicOnly>
+            <RegisterPage />
+          </PublicOnly>
+        ),
+      },
+      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+    ],
   },
 ], { basename });

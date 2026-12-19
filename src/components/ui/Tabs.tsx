@@ -52,8 +52,9 @@ export function Tabs({
       aria-label={ariaLabel}
       onKeyDown={handleKeyDown}
       className={cn(
-        'no-scrollbar -mx-1 flex gap-1 overflow-x-auto border-b px-1',
-        dark ? 'border-[rgba(21,88,201,0.25)]' : 'border-ink-200',
+        dark
+          ? 'no-scrollbar flex w-full max-w-full gap-1 overflow-x-auto rounded-2xl border border-white/[0.08] bg-[rgba(3,4,7,0.45)] p-1 shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)] sm:w-fit'
+          : 'no-scrollbar -mx-1 flex gap-1 overflow-x-auto border-b border-ink-200 px-1',
         className,
       )}
     >
@@ -70,13 +71,16 @@ export function Tabs({
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(item.value)}
             className={cn(
-              'shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-sm font-semibold transition',
+              'shrink-0 whitespace-nowrap text-sm font-semibold transition',
+              dark
+                ? 'inline-flex min-h-10 items-center rounded-xl px-4 py-2 duration-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-volt-400'
+                : 'border-b-2 px-3.5 py-2.5',
               selected
                 ? dark
-                  ? 'border-volt-400 text-white'
+                  ? 'bg-gradient-to-b from-[rgba(95,143,255,0.42)] to-[rgba(21,88,201,0.32)] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_8px_20px_-10px_rgba(21,88,201,0.9)] ring-1 ring-[rgba(147,182,255,0.35)]'
                   : 'border-brand-700 text-brand-800'
                 : dark
-                  ? 'border-transparent text-white/45 hover:border-white/20 hover:text-white/80'
+                  ? 'text-white/55 hover:bg-white/[0.05] hover:text-white'
                   : 'border-transparent text-ink-500 hover:border-ink-300 hover:text-ink-700',
             )}
           >
@@ -87,10 +91,10 @@ export function Tabs({
                   'ml-2 rounded-full px-1.5 py-0.5 text-xs font-bold',
                   selected
                     ? dark
-                      ? 'bg-volt-400 text-night-950'
+                      ? 'num bg-volt-400 text-night-950'
                       : 'bg-brand-100 text-brand-800'
                     : dark
-                      ? 'bg-white/10 text-white/55'
+                      ? 'num bg-white/10 text-white/60'
                       : 'bg-ink-100 text-ink-600',
                 )}
               >

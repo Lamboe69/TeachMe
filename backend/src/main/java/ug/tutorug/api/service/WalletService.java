@@ -3,6 +3,8 @@ package ug.tutorug.api.service;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ug.tutorug.api.util.CancellationPolicy;
@@ -12,6 +14,7 @@ import ug.tutorug.api.domain.EscrowStatus;
 import ug.tutorug.api.domain.MobileNetwork;
 import ug.tutorug.api.domain.TutoringSession;
 import ug.tutorug.api.domain.User;
+import ug.tutorug.api.domain.UserRole;
 import ug.tutorug.api.domain.Wallet;
 import ug.tutorug.api.domain.WalletTransaction;
 import ug.tutorug.api.domain.WalletTransactionType;
@@ -32,6 +35,14 @@ import ug.tutorug.api.security.CurrentUser;
 @Service
 public class WalletService {
 
+    /**
+     * Fixed id of the system account that receives TutorUG's fees and penalty
+     * shares. It is a ledger account, not a person: it cannot sign in and is
+     * hidden from user lists. Admins withdraw platform revenue from it.
+     */
+    public static final String PLATFORM_ACCOUNT_ID = "platform";
+    private static final String PLATFORM_ACCOUNT_EMAIL = "platform@tutorug.invalid";
+
     private static final long MIN_AMOUNT = 1_000L;
     private static final long MAX_AMOUNT = 5_000_000L;
 
@@ -41,6 +52,8 @@ public class WalletService {
     private final EscrowRepository escrowRepository;
     private final CurrentUser currentUser;
     private final AppProperties properties;
+    private final NotificationService notificationService;
+    private final PlatformSettingsService settingsService;
 
     public WalletService(
             UserRepository userRepository,
@@ -48,13 +61,17 @@ public class WalletService {
             WalletTransactionRepository transactionRepository,
             EscrowRepository escrowRepository,
             CurrentUser currentUser,
-            AppProperties properties) {
+            AppProperties properties,
+            NotificationService notificationService,
+            PlatformSettingsService settingsService) {
+        this.settingsService = settingsService;
         this.userRepository = userRepository;
         this.walletRepository = walletRepository;
         this.transactionRepository = transactionRepository;
         this.escrowRepository = escrowRepository;
         this.currentUser = currentUser;
         this.properties = properties;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -71,6 +88,131 @@ public class WalletService {
             wallet.setUpdatedAt(Instant.now());
             return walletRepository.save(wallet);
         });
+    }
+
+    /** Creates the platform ledger account at startup so it never races at runtime. */
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void ensurePlatformAccount() {
+        platformWallet();
+    }
+
+    /** The platform's wallet, creating the system account on first use. */
+    @Transactional
+    public Wallet platformWallet() {
+        if (!userRepository.existsById(PLATFORM_ACCOUNT_ID)) {
+            User platform = new User();
+            platform.setId(PLATFORM_ACCOUNT_ID);
+            platform.setFullName("Tutor UG Platform");
+            platform.setEmail(PLATFORM_ACCOUNT_EMAIL);
+            // Not a BCrypt hash, so no password can ever match; login also rejects this id.
+            platform.setPasswordHash("!disabled");
+            platform.setRole(UserRole.ADMIN);
+            userRepository.save(platform);
+        }
+        return getOrCreate(PLATFORM_ACCOUNT_ID);
+    }
+
+    /** Credits TutorUG's share of a session (fee or penalty) to the platform ledger. */
+    private void creditPlatform(long amount, String description, String sessionId) {
+        if (amount <= 0) return;
+        platformWallet();
+        walletRepository.creditAvailable(PLATFORM_ACCOUNT_ID, amount, Instant.now());
+        long balanceAfter = walletRepository.availableBalanceOf(PLATFORM_ACCOUNT_ID).orElse(0L);
+        record(userRepository.getReferenceById(PLATFORM_ACCOUNT_ID), WalletTransactionType.PLATFORM_FEE,
+                amount, balanceAfter, description, sessionId);
+    }
+
+    /** Current platform balance, read straight from the database. */
+    @Transactional(readOnly = true)
+    public long platformBalance() {
+        return walletRepository.availableBalanceOf(PLATFORM_ACCOUNT_ID).orElse(0L);
+    }
+
+    /**
+     * Pays platform revenue out to mobile money. Same simulated-provider gate as
+     * user withdrawals, and recorded on the platform ledger. The platform wallet
+     * row is locked so concurrent payouts cannot overdraw it.
+     */
+    @Transactional
+    public WalletResponse withdrawPlatformFunds(long amount, String phone, User admin) {
+        if (!properties.getWallet().isAllowSimulatedTopUp()) {
+            throw new ApiException(403,
+                    "Platform payouts are not available until the mobile-money provider is integrated.",
+                    java.util.Map.of());
+        }
+        long validated = validateAmount((double) amount);
+        String cleanedPhone = validatePhone(phone);
+        platformWallet();
+        Wallet platform = walletRepository.lockById(PLATFORM_ACCOUNT_ID).orElseThrow();
+        if (validated > platform.getAvailableBalance()) {
+            throw ApiException.badRequest("Amount exceeds the available platform balance.",
+                    "amount", "Amount exceeds the available platform balance.");
+        }
+        platform.setAvailableBalance(platform.getAvailableBalance() - validated);
+        platform.setUpdatedAt(Instant.now());
+        walletRepository.save(platform);
+        record(userRepository.getReferenceById(PLATFORM_ACCOUNT_ID), WalletTransactionType.WITHDRAWAL,
+                -validated, platform.getAvailableBalance(),
+                "Platform payout to " + cleanedPhone + " by " + admin.getEmail(), null);
+        return WalletResponse.from(platform);
+    }
+
+    /**
+     * Admin balance correction, posted as two balancing ADJUSTMENT legs so the
+     * books still sum: a credit to the user is a debit from the platform
+     * account and vice versa. Both wallet rows are locked (in a fixed order to
+     * avoid deadlocks) so concurrent movements cannot overdraw either side.
+     *
+     * @param amount signed: positive credits the user, negative debits them
+     */
+    @Transactional
+    public Wallet adminAdjust(User user, long amount, String reason) {
+        if (amount == 0) {
+            throw ApiException.badRequest("Enter an amount other than zero.",
+                    "amount", "Enter an amount other than zero.");
+        }
+        if (PLATFORM_ACCOUNT_ID.equals(user.getId())) {
+            throw ApiException.badRequest("The platform account cannot be adjusted directly.");
+        }
+        if (!walletRepository.existsById(PLATFORM_ACCOUNT_ID)) platformWallet();
+        if (!walletRepository.existsById(user.getId())) getOrCreate(user.getId());
+
+        Wallet userWallet;
+        Wallet platform;
+        if (user.getId().compareTo(PLATFORM_ACCOUNT_ID) < 0) {
+            userWallet = walletRepository.lockById(user.getId()).orElseThrow();
+            platform = walletRepository.lockById(PLATFORM_ACCOUNT_ID).orElseThrow();
+        } else {
+            platform = walletRepository.lockById(PLATFORM_ACCOUNT_ID).orElseThrow();
+            userWallet = walletRepository.lockById(user.getId()).orElseThrow();
+        }
+
+        long magnitude = Math.abs(amount);
+        if (amount > 0 && platform.getAvailableBalance() < magnitude) {
+            throw ApiException.badRequest("Platform balance is too low for this credit.",
+                    "amount", "Platform balance is too low for this credit.");
+        }
+        if (amount < 0 && userWallet.getAvailableBalance() < magnitude) {
+            throw ApiException.badRequest("The user's available balance is too low for this debit.",
+                    "amount", "The user's available balance is too low for this debit.");
+        }
+
+        Instant now = Instant.now();
+        userWallet.setAvailableBalance(userWallet.getAvailableBalance() + amount);
+        userWallet.setUpdatedAt(now);
+        platform.setAvailableBalance(platform.getAvailableBalance() - amount);
+        platform.setUpdatedAt(now);
+        walletRepository.save(userWallet);
+        walletRepository.save(platform);
+
+        String description = "Adjustment: " + reason;
+        if (description.length() > 255) description = description.substring(0, 254) + "…";
+        record(user, WalletTransactionType.ADJUSTMENT, amount, userWallet.getAvailableBalance(),
+                description, null);
+        record(userRepository.getReferenceById(PLATFORM_ACCOUNT_ID), WalletTransactionType.ADJUSTMENT,
+                -amount, platform.getAvailableBalance(), description, null);
+        return userWallet;
     }
 
     @Transactional
@@ -103,8 +245,7 @@ public class WalletService {
         String idempotencyKey = normalizeReference(request.reference());
 
         Wallet wallet = getOrCreate(user.getId());
-        if (idempotencyKey != null && transactionRepository
-                .existsByUser_IdAndIdempotencyKey(user.getId(), idempotencyKey)) {
+        if (isReplay(user.getId(), idempotencyKey, WalletTransactionType.TOP_UP, amount)) {
             // Replayed request: report the current balance without crediting twice.
             return WalletResponse.from(wallet);
         }
@@ -122,6 +263,7 @@ public class WalletService {
 
         // Recover any outstanding penalty debt before the user can spend this money.
         deductDebtIfAny(wallet, null);
+        notificationService.walletTopUp(user.getEmail(), user.getFullName(), amount);
         return WalletResponse.from(wallet);
     }
 
@@ -141,8 +283,7 @@ public class WalletService {
         String idempotencyKey = normalizeReference(request.reference());
 
         Wallet wallet = getOrCreate(user.getId());
-        if (idempotencyKey != null && transactionRepository
-                .existsByUser_IdAndIdempotencyKey(user.getId(), idempotencyKey)) {
+        if (isReplay(user.getId(), idempotencyKey, WalletTransactionType.WITHDRAWAL, -amount)) {
             return WalletResponse.from(wallet);
         }
         if (amount > wallet.getAvailableBalance()) {
@@ -161,6 +302,7 @@ public class WalletService {
             transaction.setIdempotencyKey(idempotencyKey);
             transactionRepository.save(transaction);
         }
+        notificationService.walletWithdrawal(user.getEmail(), user.getFullName(), amount);
         return WalletResponse.from(wallet);
     }
 
@@ -187,7 +329,8 @@ public class WalletService {
                     java.util.Map.of("wallet", "Top up your wallet to book this session."));
         }
 
-        int feePercent = properties.getPlatformFeePercent();
+        // Runtime setting (admin-editable), snapshotted on the escrow below.
+        int feePercent = settingsService.platformFeePercent();
 
         studentWallet.setAvailableBalance(studentWallet.getAvailableBalance() - amount);
         studentWallet.setEscrowBalance(studentWallet.getEscrowBalance() + amount);
@@ -237,6 +380,10 @@ public class WalletService {
                 tutorWallet.getAvailableBalance(),
                 session.getSubject() + " session earnings after " + escrow.getPlatformFeePercent()
                         + "% TutorUG fee",
+                session.getId());
+
+        creditPlatform(escrow.getAmount() - tutorNet,
+                escrow.getPlatformFeePercent() + "% fee · " + session.getSubject() + " session",
                 session.getId());
     }
 
@@ -291,6 +438,9 @@ public class WalletService {
                 studentWallet.getAvailableBalance(),
                 "No-show settlement: refund after a UGX " + penalty + " penalty · "
                         + session.getSubject(),
+                session.getId());
+
+        creditPlatform(penalty, "No-show penalty · " + session.getSubject() + " session",
                 session.getId());
     }
 
@@ -347,11 +497,17 @@ public class WalletService {
                         session.getId());
             }
             if (debt > 0) {
-                record(tutor, WalletTransactionType.PENALTY_DEBT, -debt,
+                // Memo row: no money moved yet, so the amount is 0 and the
+                // ledger still sums to the balance. The debt is collected (and
+                // recorded with its real amount) by deductDebtIfAny later.
+                record(tutor, WalletTransactionType.PENALTY_DEBT, 0,
                         tutorWallet.getAvailableBalance(),
-                        "Penalty debt recorded — will be deducted from next earning",
+                        "UGX " + String.format("%,d", debt)
+                                + " penalty recorded as debt — it will be deducted from your next earning",
                         session.getId());
             }
+            creditPlatform(canPay, "Tutor cancellation penalty · " + session.getSubject() + " session",
+                    session.getId());
         } else {
             // Student cancelled — partial refund
             long refund      = preview.refundToStudent();
@@ -381,6 +537,9 @@ public class WalletService {
                         "Compensation for student cancellation · " + session.getSubject(),
                         session.getId());
             }
+            creditPlatform(escrow.getAmount() - refund - toTutor,
+                    "Student cancellation penalty share · " + session.getSubject() + " session",
+                    session.getId());
         }
 
         // Deduct any existing debt from this earning (tutor side)
@@ -408,6 +567,26 @@ public class WalletService {
                     wallet.getAvailableBalance(),
                     "Penalty debt recovered from earnings", sessionId);
         }
+        creditPlatform(deduct, "Recovered tutor penalty debt", sessionId);
+    }
+
+    /**
+     * True when this idempotency key was already used for the same operation and
+     * amount. Reusing a key for a different operation or amount is a client bug
+     * and is refused rather than silently ignored.
+     */
+    private boolean isReplay(String userId, String key, WalletTransactionType type, long signedAmount) {
+        if (key == null) return false;
+        return transactionRepository.findByUser_IdAndIdempotencyKey(userId, key)
+                .map(existing -> {
+                    if (existing.getType() != type || existing.getAmount() != signedAmount) {
+                        throw ApiException.conflict(
+                                "This request reference was already used for a different transfer. "
+                                        + "Refresh the page and try again.");
+                    }
+                    return true;
+                })
+                .orElse(false);
     }
 
     private long netOf(long amount, int feePercent) {

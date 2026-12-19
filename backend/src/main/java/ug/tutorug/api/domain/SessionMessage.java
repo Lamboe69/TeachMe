@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
@@ -13,7 +14,8 @@ import java.util.UUID;
 
 /** A single chat message exchanged between the two parties of a session. */
 @Entity
-@Table(name = "session_messages")
+@Table(name = "session_messages",
+        indexes = @Index(name = "idx_session_messages_session_created", columnList = "session_id, created_at"))
 public class SessionMessage {
 
     @Id

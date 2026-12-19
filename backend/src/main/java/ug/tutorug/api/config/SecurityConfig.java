@@ -3,10 +3,12 @@ package ug.tutorug.api.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -28,11 +30,14 @@ public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final AppProperties properties;
     private final ObjectMapper objectMapper;
+    private final boolean h2ConsoleEnabled;
 
     public SecurityConfig(
             JwtAuthenticationFilter jwtAuthenticationFilter,
             AppProperties properties,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            @Value("${spring.h2.console.enabled:false}") boolean h2ConsoleEnabled) {
+        this.h2ConsoleEnabled = h2ConsoleEnabled;
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.properties = properties;
         this.objectMapper = objectMapper;
@@ -56,14 +61,10 @@ public class SecurityConfig {
                                 "/ws/**")
                         .permitAll()
                         .requestMatchers("/h2-console/**")
-                        .access((authentication, context) -> {
-                            String enabled = context.getRequest().getServletContext()
-                                    .getInitParameter("h2-console-enabled");
-                            boolean allow = "true".equalsIgnoreCase(
-                                    System.getenv().getOrDefault("H2_CONSOLE_ENABLED", "false"));
-                            return new org.springframework.security.authorization.AuthorizationDecision(allow);
-                        })
+                        .access((authentication, context) -> new AuthorizationDecision(h2ConsoleEnabled))
                         .requestMatchers(HttpMethod.GET, "/api/tutors", "/api/tutors/**").permitAll()
+                        .requestMatchers("/api/admin/**").hasAuthority("ROLE_ADMIN")
+                        .requestMatchers("/api/announcements", "/api/announcements/**").authenticated()
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) ->

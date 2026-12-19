@@ -6,16 +6,22 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "sessions")
+@Table(name = "sessions", indexes = {
+        @Index(name = "idx_sessions_tutor_status_time", columnList = "tutor_id, status, scheduled_at"),
+        @Index(name = "idx_sessions_student", columnList = "student_id"),
+        @Index(name = "idx_sessions_status_time", columnList = "status, scheduled_at")
+})
 public class TutoringSession {
 
     @Id
@@ -62,8 +68,8 @@ public class TutoringSession {
     /** Who triggered the cancellation: student id or tutor id. */
     private String cancelledBy;
 
-    /** Structured reason code chosen from the dropdown. */
-    @Column(length = 100)
+    /** Structured reason code chosen from the dropdown, or an admin's free-text reason. */
+    @Column(length = 500)
     private String cancellationReason;
 
     /** User id who requested a mutual (no-penalty) cancellation. */
@@ -75,6 +81,27 @@ public class TutoringSession {
     private Instant studentConfirmedAt;
 
     private Instant tutorConfirmedAt;
+
+    /** Who raised a dispute (student or tutor id), when, and why. */
+    private String disputedBy;
+
+    private Instant disputedAt;
+
+    @Column(length = 1000)
+    private String disputeReason;
+
+    /** Admin's note when a dispute is resolved. */
+    @Column(length = 1000)
+    private String disputeResolution;
+
+    /**
+     * Optimistic lock: two concurrent status changes (accept vs cancel, or both
+     * parties confirming at once) can no longer silently overwrite each other;
+     * the loser gets a 409 and retries against fresh state.
+     */
+    @Version
+    @Column(nullable = false)
+    private long version;
 
     @Column(nullable = false)
     private boolean hasReview;
@@ -245,5 +272,45 @@ public class TutoringSession {
 
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public String getDisputedBy() {
+        return disputedBy;
+    }
+
+    public void setDisputedBy(String disputedBy) {
+        this.disputedBy = disputedBy;
+    }
+
+    public Instant getDisputedAt() {
+        return disputedAt;
+    }
+
+    public void setDisputedAt(Instant disputedAt) {
+        this.disputedAt = disputedAt;
+    }
+
+    public String getDisputeReason() {
+        return disputeReason;
+    }
+
+    public void setDisputeReason(String disputeReason) {
+        this.disputeReason = disputeReason;
+    }
+
+    public String getDisputeResolution() {
+        return disputeResolution;
+    }
+
+    public void setDisputeResolution(String disputeResolution) {
+        this.disputeResolution = disputeResolution;
+    }
+
+    public long getVersion() {
+        return version;
+    }
+
+    public void setVersion(long version) {
+        this.version = version;
     }
 }

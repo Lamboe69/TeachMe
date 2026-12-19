@@ -8,6 +8,7 @@ import ug.tutorug.api.domain.Review;
 import ug.tutorug.api.domain.TutorProfile;
 import ug.tutorug.api.domain.TutoringSession;
 import ug.tutorug.api.domain.User;
+import ug.tutorug.api.dto.response.AssessedUnitResponse;
 import ug.tutorug.api.dto.response.AvailabilityResponse;
 import ug.tutorug.api.dto.response.ReviewResponse;
 import ug.tutorug.api.dto.response.SessionResponse;
@@ -51,7 +52,11 @@ public class DtoMapper {
                 profile == null ? null : profile.getLocation(),
                 tutor.getAvatarUrl(),
                 availability,
-                reviewDtos);
+                reviewDtos,
+                profile != null && profile.isVerified(),
+                profile != null && profile.isFeatured(),
+                profile == null ? List.of()
+                        : profile.approvedUnits().stream().map(AssessedUnitResponse::from).toList());
     }
 
     public AvailabilityResponse toAvailability(AvailabilitySlot slot) {

@@ -18,9 +18,12 @@ public class AppProperties {
     /** Zone used for "is this session in the future?" checks on wall-clock times. */
     private String timeZone = "Africa/Kampala";
 
+    /** Public URL of the web app, used for links in emails. No trailing slash. */
+    private String publicUrl = "http://localhost:5173";
+
     private final Jwt jwt = new Jwt();
+    private final Admin admin = new Admin();
     private final Cors cors = new Cors();
-    private final Seed seed = new Seed();
     private final Wallet wallet = new Wallet();
 
     public int getPlatformFeePercent() {
@@ -39,16 +42,24 @@ public class AppProperties {
         this.timeZone = timeZone;
     }
 
+    public String getPublicUrl() {
+        return publicUrl;
+    }
+
+    public void setPublicUrl(String publicUrl) {
+        this.publicUrl = publicUrl == null ? "" : publicUrl.replaceAll("/+$", "");
+    }
+
+    public Admin getAdmin() {
+        return admin;
+    }
+
     public Jwt getJwt() {
         return jwt;
     }
 
     public Cors getCors() {
         return cors;
-    }
-
-    public Seed getSeed() {
-        return seed;
     }
 
     public Wallet getWallet() {
@@ -61,7 +72,7 @@ public class AppProperties {
          * callback. Enabled for local/demo environments; MUST be false wherever
          * real money is involved, otherwise any user can mint balance.
          */
-        private boolean allowSimulatedTopUp = true;
+        private boolean allowSimulatedTopUp = false;
 
         public boolean isAllowSimulatedTopUp() {
             return allowSimulatedTopUp;
@@ -72,8 +83,34 @@ public class AppProperties {
         }
     }
 
+    /**
+     * Optional first-admin bootstrap. When both values are set, an ADMIN account
+     * with this email is created at startup if no account with that email
+     * exists. Admins can never be created through public registration.
+     */
+    public static class Admin {
+        private String bootstrapEmail = "";
+        private String bootstrapPassword = "";
+
+        public String getBootstrapEmail() {
+            return bootstrapEmail;
+        }
+
+        public void setBootstrapEmail(String bootstrapEmail) {
+            this.bootstrapEmail = bootstrapEmail;
+        }
+
+        public String getBootstrapPassword() {
+            return bootstrapPassword;
+        }
+
+        public void setBootstrapPassword(String bootstrapPassword) {
+            this.bootstrapPassword = bootstrapPassword;
+        }
+    }
+
     public static class Jwt {
-        private String secret = "tutorug-development-secret-change-me-please-1234567890";
+        private String secret = "";
         private long expirationMinutes = 1440;
         private String issuer = "tutorug";
 
@@ -111,18 +148,6 @@ public class AppProperties {
 
         public void setAllowedOrigins(List<String> allowedOrigins) {
             this.allowedOrigins = allowedOrigins;
-        }
-    }
-
-    public static class Seed {
-        private boolean enabled = true;
-
-        public boolean isEnabled() {
-            return enabled;
-        }
-
-        public void setEnabled(boolean enabled) {
-            this.enabled = enabled;
         }
     }
 }

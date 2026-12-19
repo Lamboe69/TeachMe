@@ -6,6 +6,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
@@ -15,7 +16,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "wallet_transactions", uniqueConstraints = @UniqueConstraint(
+@Table(name = "wallet_transactions",
+        indexes = @Index(name = "idx_wallet_txn_user_created", columnList = "user_id, created_at"),
+        uniqueConstraints = @UniqueConstraint(
         name = "uk_wallet_txn_user_idempotency", columnNames = {"user_id", "idempotency_key"}))
 public class WalletTransaction {
 

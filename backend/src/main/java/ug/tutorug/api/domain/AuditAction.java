@@ -1,0 +1,22 @@
+package ug.tutorug.api.domain;
+
+/** Admin actions recorded in the audit log. Mirrors {@code AuditAction} in the frontend. */
+public enum AuditAction {
+    USER_SUSPENDED,
+    USER_REACTIVATED,
+    TUTOR_VERIFIED,
+    TUTOR_UNVERIFIED,
+    TUTOR_CHANGES_REQUESTED,
+    TUTOR_FEATURED,
+    TUTOR_UNFEATURED,
+    WALLET_ADJUSTED,
+    SESSION_CANCELLED,
+    DISPUTE_RESOLVED,
+    REVIEW_HIDDEN,
+    REVIEW_RESTORED,
+    ANNOUNCEMENT_PUBLISHED,
+    ANNOUNCEMENT_ENDED,
+    ANNOUNCEMENT_DELETED,
+    SETTINGS_UPDATED,
+    PLATFORM_WITHDRAWAL
+}

@@ -3,6 +3,7 @@ import type { LoginRequest, LoginResponse, RegisterRequest } from '@/types/api';
 import type { User } from '@/types';
 import {
   DEMO_PASSWORD,
+  SUSPENDED_MESSAGE,
   createId,
   findUserByEmail,
   findUserById,
@@ -39,6 +40,9 @@ export async function register(payload: RegisterRequest): Promise<LoginResponse>
     avatarUrl: null,
     createdAt: new Date().toISOString(),
     password: payload.password,
+    suspended: false,
+    suspendedReason: null,
+    suspendedAt: null,
   };
   db.users.push(user);
 
@@ -57,6 +61,9 @@ export async function register(payload: RegisterRequest): Promise<LoginResponse>
       location: null,
       avatarUrl: null,
       availability: [],
+      verified: false,
+      featured: false,
+      assessedUnits: [],
     });
   }
 
@@ -81,6 +88,10 @@ export async function login(payload: LoginRequest): Promise<LoginResponse> {
     });
   }
 
+  if (user.suspended) {
+    throwAppError(403, SUSPENDED_MESSAGE);
+  }
+
   const db = getDb();
   db.currentUserId = user.id;
   saveDb();
@@ -102,6 +113,12 @@ export async function me(): Promise<User> {
   const user = findUserById(db.currentUserId);
   if (!user) {
     throwAppError(401, 'Your session has expired. Please sign in again.');
+  }
+  if (user.suspended) {
+    // Like the API rejecting an existing token once the account is suspended.
+    db.currentUserId = null;
+    saveDb();
+    throwAppError(403, SUSPENDED_MESSAGE);
   }
   return toSafeUser(user);
 }

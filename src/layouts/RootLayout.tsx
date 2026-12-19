@@ -1,8 +1,10 @@
+import { Suspense } from 'react';
 import { Outlet, ScrollRestoration, useLocation } from 'react-router-dom';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { DemoBanner } from '@/components/ui/DemoBanner';
 import { HashScroll } from '@/hooks/HashScroll';
+import { PageLoader } from '@/components/ui/Spinner';
 
 /**
  * Pages that render their own full-height shell (sidebar + top bar), so the
@@ -17,6 +19,7 @@ const APP_SHELL_PATHS = new Set([
   '/tutor/availability',
   '/sessions',
   '/wallet',
+  '/help',
 ]);
 
 function usesAppShell(pathname: string) {
@@ -37,6 +40,8 @@ export function RootLayout() {
   const location = useLocation();
   const isLanding = location.pathname === '/';
   const showChrome = !isLanding && !usesAppShell(location.pathname);
+  // Shell pages (and the landing page) render their own <main>; avoid nesting two.
+  const Content = showChrome ? 'main' : 'div';
 
   return (
     <div
@@ -51,10 +56,12 @@ export function RootLayout() {
       </a>
       <DemoBanner />
       {showChrome && <Header />}
-      <main id="main-content" className="flex-1">
+      <Content id="main-content" className="flex-1">
         <HashScroll />
-        <Outlet />
-      </main>
+        <Suspense fallback={<PageLoader />}>
+          <Outlet />
+        </Suspense>
+      </Content>
       {showChrome && <Footer />}
       <ScrollRestoration />
     </div>

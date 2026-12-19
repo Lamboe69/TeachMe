@@ -26,8 +26,8 @@ const TIER_LABEL: Record<string, string> = {
 function PenaltyRow({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-3 py-1.5">
-      <span className="text-sm text-white/60">{label}</span>
-      <span className={`text-sm font-bold ${highlight ? 'text-red-400' : 'text-white'}`}>{value}</span>
+      <span className="text-sm text-white/65">{label}</span>
+      <span className={`num text-sm font-bold ${highlight ? 'text-rose-300' : 'text-white'}`}>{value}</span>
     </div>
   );
 }
@@ -47,14 +47,17 @@ export function CancelDialog({
   onMutualCancel: (reason: string) => void;
   onClose: () => void;
 }) {
-  const [preview, setPreview] = useState<CancelPreview | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
+  // The preview is tagged with the session it belongs to, so "loading" is
+  // derived during render instead of being toggled from inside the effect.
+  const [previewResult, setPreviewResult] = useState<{ sessionId: string; data: CancelPreview | null } | null>(null);
   const [reason, setReason] = useState('');
   const [notes, setNotes] = useState('');
   const [view, setView] = useState<'penalty' | 'mutual'>('penalty');
 
   const isAccepted = session.status === 'ACCEPTED';
   const mutualPending = !!session.mutualCancelRequestedBy;
+  const preview = previewResult?.data ?? null;
+  const previewLoading = open && isAccepted && previewResult?.sessionId !== session.id;
 
   // Fetch penalty preview when the dialog opens for an accepted session.
   // Reset form fields when the dialog closes.
@@ -65,17 +68,16 @@ export function CancelDialog({
         setReason('');
         setNotes('');
         setView('penalty');
-        setPreview(null);
+        setPreviewResult(null);
       }, 200);
       return () => window.clearTimeout(id);
     }
     if (!isAccepted) return;
     let cancelled = false;
-    setPreviewLoading(true);
-    services.sessions.getCancelPreview(session.id)
-      .then((data) => { if (!cancelled) setPreview(data); })
-      .catch(() => { if (!cancelled) setPreview(null); })
-      .finally(() => { if (!cancelled) setPreviewLoading(false); });
+    const sessionId = session.id;
+    services.sessions.getCancelPreview(sessionId)
+      .then((data) => { if (!cancelled) setPreviewResult({ sessionId, data }); })
+      .catch(() => { if (!cancelled) setPreviewResult({ sessionId, data: null }); });
     return () => { cancelled = true; };
   }, [open, session.id, isAccepted]);
 
@@ -99,7 +101,7 @@ export function CancelDialog({
           </>
         }
       >
-        <p className="text-sm text-white/70 mb-4">
+        <p className="mb-4 text-sm text-white/70">
           This session hasn't been accepted yet, so no penalty applies. Your full fee will be refunded immediately.
         </p>
         <ReasonSelect value={reason} onChange={setReason} />
@@ -173,20 +175,19 @@ function PenaltyView({
   return (
     <div className="space-y-4">
       {mutualPending && (
-        <div className="rounded-xl p-3 text-sm font-medium flex items-start gap-2"
-          style={{ background: 'rgba(212,255,36,0.08)', border: '1px solid rgba(212,255,36,0.3)', color: '#D4FF24' }}>
-          <Info className="h-4 w-4 mt-0.5 shrink-0" />
+        <div className="flex items-start gap-2 rounded-xl border border-volt-400/30 bg-volt-400/[0.08] p-3 text-sm font-medium text-volt-300">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           The other party has already requested a mutual cancellation. You can accept it below with no penalty.
         </div>
       )}
 
       {previewLoading ? (
-        <div className="h-24 animate-pulse rounded-xl" style={{ background: 'rgba(255,255,255,0.05)' }} />
+        <div className="shimmer h-24 rounded-xl" />
       ) : preview ? (
-        <div className="rounded-xl p-4 space-y-1" style={{ background: 'rgba(255,60,60,0.07)', border: '1px solid rgba(255,60,60,0.25)' }}>
-          <p className="text-xs font-semibold uppercase tracking-wide text-white/40 mb-2">
+        <div className="space-y-1 rounded-2xl border border-rose-300/25 bg-gradient-to-br from-rose-400/[0.10] to-rose-400/[0.02] p-4">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-white/55">
             Session {TIER_LABEL[preview.tier] ?? preview.tier}
-            {preview.isFirstTimeGrace && <span className="ml-2 text-[#D4FF24]">· First-time 50% grace applied</span>}
+            {preview.isFirstTimeGrace && <span className="ml-2 text-volt-400">· First-time 50% grace applied</span>}
           </p>
 
           {preview.cancellingRole === 'STUDENT' ? (
@@ -205,7 +206,7 @@ function PenaltyView({
               <div className="border-t border-white/10 mt-2 pt-2">
                 <PenaltyRow label="Penalty charged to you" value={formatUGX(preview.tutorDebitAmount)} highlight />
               </div>
-              <p className="text-xs text-white/40 mt-1">
+              <p className="mt-1 text-xs text-white/55">
                 If your wallet balance is insufficient, the shortfall is recorded as a debt and deducted from your next earning.
               </p>
             </>
@@ -216,24 +217,25 @@ function PenaltyView({
       <ReasonSelect value={reason} onChange={onReasonChange} />
 
       <div>
-        <label className="block text-sm font-medium text-white/60 mb-1">Additional notes (optional)</label>
+        <label htmlFor="cancel-notes" className="mb-1.5 block text-sm font-medium text-white/75">Additional notes (optional)</label>
         <textarea
+          id="cancel-notes"
           value={notes}
           onChange={(e) => onNotesChange(e.target.value)}
           rows={2}
           placeholder="Let the other party know what happened…"
-          className="w-full rounded-xl px-3 py-2 text-sm text-white placeholder-white/25 outline-none resize-none"
-          style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)' }}
+          className="field-dark resize-none text-sm"
         />
       </div>
 
       <button
         type="button"
         onClick={onRequestMutual}
-        className="flex w-full items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition hover:opacity-80"
-        style={{ background: 'rgba(21,88,201,0.15)', border: '1px solid rgba(21,88,201,0.35)', color: '#7eb3ff' }}
+        className="flex w-full items-center gap-3 rounded-xl border border-cobalt-400/35 bg-cobalt-500/15 px-4 py-3 text-left text-sm font-semibold text-cobalt-100 transition hover:border-cobalt-400/60 hover:bg-cobalt-500/25"
       >
-        <HandshakeIcon className="h-4 w-4 shrink-0" />
+        <span className="icon-tile icon-tile-cobalt h-8 w-8 rounded-lg">
+          <HandshakeIcon className="h-4 w-4" aria-hidden="true" />
+        </span>
         {mutualPending
           ? 'Accept mutual cancellation (no penalty for either party)'
           : 'Request mutual cancellation instead (no penalty if both agree)'}
@@ -245,9 +247,8 @@ function PenaltyView({
 function MutualView({ reason, onReasonChange }: { reason: string; onReasonChange: (v: string) => void }) {
   return (
     <div className="space-y-4">
-      <div className="rounded-xl p-3 text-sm flex items-start gap-2"
-        style={{ background: 'rgba(21,88,201,0.12)', border: '1px solid rgba(21,88,201,0.3)', color: '#7eb3ff' }}>
-        <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+      <div className="flex items-start gap-2 rounded-xl border border-cobalt-400/30 bg-cobalt-500/15 p-3 text-sm text-cobalt-100">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <span>
           A mutual cancellation request will be sent to the other party. If they agree within 24 hours,
           the session is cancelled with a <strong>full refund and no penalty</strong> for either side.
@@ -262,14 +263,14 @@ function MutualView({ reason, onReasonChange }: { reason: string; onReasonChange
 function ReasonSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <div>
-      <label className="block text-sm font-medium text-white/60 mb-1">
-        Reason for cancellation <span className="text-red-400">*</span>
+      <label htmlFor="cancel-reason" className="mb-1.5 block text-sm font-medium text-white/75">
+        Reason for cancellation <span className="text-red-400" aria-hidden="true">*</span>
       </label>
       <select
+        id="cancel-reason"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-xl px-3 py-2.5 text-sm text-white outline-none"
-        style={{ background: '#1a2540', border: '1px solid rgba(255,255,255,0.15)', colorScheme: 'dark' }}
+        className="field-dark text-sm [color-scheme:dark]"
       >
         <option value="" disabled style={{ background: '#1a2540', color: 'rgba(255,255,255,0.4)' }}>Select a reason…</option>
         {CANCELLATION_REASONS.map((r) => (

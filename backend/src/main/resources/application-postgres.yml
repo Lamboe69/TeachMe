@@ -1,18 +1,6 @@
+# Kept for existing deployments that set SPRING_PROFILES_ACTIVE=postgres.
+# The base application.yml is now the PostgreSQL production configuration,
+# so this profile adds nothing beyond the PostgreSQL dialect hint.
 spring:
-  datasource:
-    url: ${JDBC_DATABASE_URL:jdbc:postgresql://localhost:5432/tutorug}
-    driver-class-name: org.postgresql.Driver
-    username: ${JDBC_DATABASE_USERNAME:tutorug}
-    password: ${JDBC_DATABASE_PASSWORD:tutorug}
   jpa:
-    hibernate:
-      ddl-auto: update
     database-platform: org.hibernate.dialect.PostgreSQLDialect
-  h2:
-    console:
-      enabled: false
-
-app:
-  wallet:
-    # Production profile: never credit a top-up without a verified provider callback.
-    allow-simulated-top-up: ${ALLOW_SIMULATED_TOP_UP:false}

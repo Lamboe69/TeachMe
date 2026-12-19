@@ -1,7 +1,7 @@
 import { throwAppError } from '@/utils/apiError';
 import type { CreateReviewRequest } from '@/types/api';
 import type { Review } from '@/types';
-import { createId, findTutorById, getDb, saveDb } from './db';
+import { createId, getDb, recomputeTutorRating, saveDb } from './db';
 
 function delay(ms = 500): Promise<void> {
   return new Promise((resolve) => {
@@ -56,16 +56,9 @@ export async function create(sessionId: string, payload: CreateReviewRequest): P
   db.reviews.unshift(review);
   session.hasReview = true;
   session.reviewId = review.id;
+  // Hidden (moderated) reviews do not count toward the rating.
+  recomputeTutorRating(session.tutor.id);
   saveDb();
-
-  const tutor = findTutorById(session.tutor.id);
-  if (tutor) {
-    const tutorReviews = db.reviews.filter((entry) => entry.tutorId === tutor.id);
-    tutor.reviewCount = tutorReviews.length;
-    tutor.rating =
-      Math.round((tutorReviews.reduce((sum, entry) => sum + entry.rating, 0) / tutorReviews.length) * 10) /
-      10;
-  }
 
   return review;
 }

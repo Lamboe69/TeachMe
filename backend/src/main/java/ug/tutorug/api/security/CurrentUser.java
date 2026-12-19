@@ -31,8 +31,13 @@ public class CurrentUser {
 
     public User requireUser() {
         String userId = requireUserId();
-        return userRepository.findById(userId)
+        User user = userRepository.findById(userId)
                 .orElseThrow(() -> ApiException.unauthorized(
                         "Your session has expired. Please sign in again."));
+        if (user.isSuspended()) {
+            // Backstop for the JWT filter, which already ignores suspended users' tokens.
+            throw ApiException.forbidden("This account has been suspended. Contact support.");
+        }
+        return user;
     }
 }

@@ -1,0 +1,28 @@
+# Local development: file-based H2 (PostgreSQL mode, same Flyway migrations as
+# production) so data survives restarts, the published dev JWT secret, and
+# simulated mobile money. Delete backend/.data/ (or point TUTORUG_DEV_DB
+# elsewhere) to start from an empty database.
+# Never use this profile for a deployment that real users can reach.
+spring:
+  datasource:
+    url: jdbc:h2:file:${TUTORUG_DEV_DB:./.data/tutorug-dev};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_ON_EXIT=FALSE;AUTO_SERVER=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  h2:
+    console:
+      enabled: ${H2_CONSOLE_ENABLED:false}
+      path: /h2-console
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:tutorug-development-secret-change-me-please-1234567890}
+  wallet:
+    allow-simulated-top-up: ${ALLOW_SIMULATED_TOP_UP:true}
+  ai:
+    # No key needed locally. AI_PROVIDER=claude uses the real marker.
+    provider: ${AI_PROVIDER:stand-in}
+  dev-seed:
+    # Fills an empty dev database with realistic demo data (see DevDataSeeder).
+    # Runs once: skipped as soon as any student or tutor exists. DEV_SEED=false to opt out.
+    enabled: ${DEV_SEED:true}

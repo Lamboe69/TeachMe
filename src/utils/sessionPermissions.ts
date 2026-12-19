@@ -107,5 +107,6 @@ export const SESSION_STATUS_META: Record<
   COMPLETED: { label: 'Completed', tone: 'completed' },
   CANCELLED: { label: 'Cancelled', tone: 'cancelled' },
   REJECTED: { label: 'Declined', tone: 'cancelled' },
+  DISPUTED: { label: 'Under review', tone: 'pending' },
   UNKNOWN: { label: 'Unknown', tone: 'neutral' },
 };

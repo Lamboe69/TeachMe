@@ -28,9 +28,11 @@ export function StarRating({
             className={cn(
               starClass,
               star <= Math.round(rating)
-                ? 'fill-amber-400 text-amber-400'
+                ? theme === 'dark'
+                  ? 'fill-amber-400 text-amber-400 drop-shadow-[0_0_6px_rgba(251,191,36,0.45)]'
+                  : 'fill-amber-400 text-amber-400'
                 : theme === 'dark'
-                  ? 'text-white/20'
+                  ? 'fill-white/[0.06] text-white/25'
                   : 'text-ink-300',
             )}
           />
@@ -39,7 +41,7 @@ export function StarRating({
       {showValue ? (
         <span
           className={cn(
-            'font-semibold',
+            'num font-semibold',
             theme === 'dark' ? 'text-white' : 'text-ink-800',
             size === 'xs' ? 'text-xs' : 'text-sm',
           )}
@@ -103,7 +105,8 @@ export function StarInput({
               onClick={() => onChange(star)}
               onMouseEnter={() => !disabled && onChange(star)}
               className={cn(
-                'rounded p-1 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600',
+                'rounded-lg p-1 transition focus-visible:outline-2 focus-visible:outline-offset-2',
+                theme === 'dark' ? 'focus-visible:outline-volt-400' : 'focus-visible:outline-brand-600',
                 disabled ? 'cursor-not-allowed opacity-60' : 'hover:scale-110',
               )}
             >
@@ -111,9 +114,11 @@ export function StarInput({
                 className={cn(
                   'h-7 w-7 transition',
                   active
-                    ? 'fill-amber-400 text-amber-400'
+                    ? theme === 'dark'
+                      ? 'fill-amber-400 text-amber-400 drop-shadow-[0_0_10px_rgba(251,191,36,0.55)]'
+                      : 'fill-amber-400 text-amber-400'
                     : theme === 'dark'
-                      ? 'text-white/20'
+                      ? 'fill-white/[0.05] text-white/25'
                       : 'text-ink-300',
                 )}
                 aria-hidden="true"
@@ -123,15 +128,18 @@ export function StarInput({
         })}
         <span
           className={cn(
-            'ml-2 text-sm font-medium',
-            theme === 'dark' ? 'text-white/55' : 'text-ink-600',
+            'num ml-2 text-sm font-medium',
+            theme === 'dark' ? 'text-white/60' : 'text-ink-600',
           )}
         >
           {value > 0 ? `${value} / 5` : 'Select a rating'}
         </span>
       </div>
       {error ? (
-        <p id={`${name}-error`} className="mt-1.5 text-sm text-red-600">
+        <p
+          id={`${name}-error`}
+          className={cn('mt-1.5 text-sm', theme === 'dark' ? 'font-medium text-rose-300' : 'text-red-600')}
+        >
           {error}
         </p>
       ) : null}

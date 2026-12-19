@@ -47,6 +47,7 @@ const TXN_TYPES: WalletTransactionType[] = [
   'CANCELLATION_PENALTY',
   'CANCELLATION_COMPENSATION',
   'PENALTY_DEBT',
+  'PLATFORM_FEE',
 ];
 
 function mapTransaction(data: unknown): WalletTransaction {

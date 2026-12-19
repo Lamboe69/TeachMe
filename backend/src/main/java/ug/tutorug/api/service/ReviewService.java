@@ -24,16 +24,19 @@ public class ReviewService {
     private final ReviewRepository reviewRepository;
     private final TutorProfileRepository tutorProfileRepository;
     private final CurrentUser currentUser;
+    private final NotificationService notificationService;
 
     public ReviewService(
             SessionRepository sessionRepository,
             ReviewRepository reviewRepository,
             TutorProfileRepository tutorProfileRepository,
-            CurrentUser currentUser) {
+            CurrentUser currentUser,
+            NotificationService notificationService) {
         this.sessionRepository = sessionRepository;
         this.reviewRepository = reviewRepository;
         this.tutorProfileRepository = tutorProfileRepository;
         this.currentUser = currentUser;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -69,17 +72,27 @@ public class ReviewService {
         sessionRepository.save(session);
 
         updateTutorRating(session.getTutor());
+        notificationService.reviewReceived(session, request.rating());
 
         return ReviewResponse.from(review);
     }
 
-    private void updateTutorRating(User tutor) {
-        List<Review> reviews = reviewRepository.findByTutor_IdOrderByCreatedAtDesc(tutor.getId());
+    /**
+     * Recomputes the tutor's rating and review count from the reviews that are
+     * publicly visible (admin-hidden reviews do not count).
+     */
+    @Transactional
+    public void updateTutorRating(User tutor) {
+        List<Review> reviews = reviewRepository.findByTutor_IdAndHiddenFalseOrderByCreatedAtDesc(tutor.getId());
         TutorProfile profile = tutor.getTutorProfile();
         if (profile == null) return;
         profile.setReviewCount(reviews.size());
-        double average = reviews.stream().mapToInt(Review::getRating).average().orElse(0.0);
-        profile.setRating(Math.round(average * 10) / 10.0);
+        if (reviews.isEmpty()) {
+            profile.setRating(null);
+        } else {
+            double average = reviews.stream().mapToInt(Review::getRating).average().orElse(0.0);
+            profile.setRating(Math.round(average * 10) / 10.0);
+        }
         tutorProfileRepository.save(profile);
     }
 }

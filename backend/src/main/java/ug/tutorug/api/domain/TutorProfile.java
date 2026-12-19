@@ -13,6 +13,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -54,6 +55,25 @@ public class TutorProfile {
     @Column(nullable = false)
     private int sessionCount;
 
+    /** Identity/credentials checked by an admin; shown as a badge. */
+    @Column(nullable = false)
+    private boolean verified;
+
+    /** Promoted by an admin: sorts first in the tutor directory. */
+    @Column(nullable = false)
+    private boolean featured;
+
+    /** Last "changes requested" note from an admin; cleared when the tutor is verified. */
+    @Column(length = 500)
+    private String vettingNote;
+
+    private Instant vettingNoteAt;
+
+    /** Course units this tutor passed the entrance assessment for. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "tutor_assessed_units", joinColumns = @JoinColumn(name = "tutor_id"))
+    private Set<AssessedUnit> assessedUnits = new LinkedHashSet<>();
+
     @OneToMany(mappedBy = "tutorProfile", cascade = CascadeType.ALL, orphanRemoval = true,
             fetch = FetchType.EAGER)
     @OrderColumn(name = "slot_order")
@@ -73,6 +93,15 @@ public class TutorProfile {
 
     public void setUser(User user) {
         this.user = user;
+    }
+
+    public Set<AssessedUnit> getAssessedUnits() {
+        return assessedUnits;
+    }
+
+    /** What students see: units an admin has approved. */
+    public List<AssessedUnit> approvedUnits() {
+        return assessedUnits.stream().filter(AssessedUnit::approved).toList();
     }
 
     public Set<String> getSubjects() {
@@ -137,5 +166,37 @@ public class TutorProfile {
 
     public void setAvailability(List<AvailabilitySlot> availability) {
         this.availability = availability;
+    }
+
+    public boolean isVerified() {
+        return verified;
+    }
+
+    public void setVerified(boolean verified) {
+        this.verified = verified;
+    }
+
+    public boolean isFeatured() {
+        return featured;
+    }
+
+    public void setFeatured(boolean featured) {
+        this.featured = featured;
+    }
+
+    public String getVettingNote() {
+        return vettingNote;
+    }
+
+    public void setVettingNote(String vettingNote) {
+        this.vettingNote = vettingNote;
+    }
+
+    public Instant getVettingNoteAt() {
+        return vettingNoteAt;
+    }
+
+    public void setVettingNoteAt(Instant vettingNoteAt) {
+        this.vettingNoteAt = vettingNoteAt;
     }
 }

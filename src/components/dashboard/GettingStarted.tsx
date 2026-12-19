@@ -1,11 +1,7 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Circle, Sparkles, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Sparkles, X } from 'lucide-react';
 import { useDismissible } from '@/hooks/useDismissible';
 import type { Session, Wallet } from '@/types';
-
-const VOLT = '#D4FF24';
-const COBALT = '#1558C9';
-const NIGHT = '#030407';
 
 interface Step {
   key: string;
@@ -69,58 +65,90 @@ export function GettingStarted({
 
   if (dismissed || doneCount === steps.length) return null;
 
+  const nextKey = steps.find((s) => !s.done)?.key;
+
   return (
-    <div
-      className="mb-6 overflow-hidden rounded-2xl"
-      style={{ background: 'linear-gradient(135deg, rgba(21,88,201,0.18) 0%, rgba(21,88,201,0.06) 100%)', border: '1px solid rgba(21,88,201,0.35)' }}
-    >
-      <div className="flex items-center gap-3 px-5 pt-4">
-        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl" style={{ background: VOLT }}>
-          <Sparkles className="h-5 w-5" style={{ color: NIGHT }} />
-        </div>
+    <section className="glass p-5 sm:p-6" aria-labelledby="getting-started-heading">
+      <div className="flex items-center gap-4">
+        <span className="icon-tile icon-tile-volt hidden sm:grid">
+          <Sparkles className="h-5 w-5" aria-hidden="true" />
+        </span>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold text-white">Getting started</p>
-          <p className="text-xs text-white/50">A few quick steps to make the most of TutorUG</p>
+          <p className="eyebrow">Getting started</p>
+          <p id="getting-started-heading" className="mt-0.5 text-xs text-white/65 sm:text-sm">
+            A few quick steps to make the most of TutorUG
+          </p>
         </div>
-        <span className="shrink-0 text-xs font-bold" style={{ color: VOLT }}>{doneCount}/{steps.length}</span>
+        <span className="num shrink-0 font-display text-lg font-extrabold text-white">
+          {doneCount}<span className="text-white/45">/{steps.length}</span>
+        </span>
         <button
           type="button"
           onClick={dismiss}
-          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-white/40 transition hover:text-white"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white/50 transition hover:bg-white/5 hover:text-white"
           aria-label="Dismiss getting started"
         >
-          <X className="h-4 w-4" />
+          <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
-      <div className="px-5 pt-3">
-        <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'rgba(255,255,255,0.1)' }}>
-          <div className="h-full rounded-full transition-all" style={{ width: `${(doneCount / steps.length) * 100}%`, background: VOLT }} />
-        </div>
+      <div
+        className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]"
+        role="progressbar"
+        aria-label="Getting started progress"
+        aria-valuemin={0}
+        aria-valuemax={steps.length}
+        aria-valuenow={doneCount}
+      >
+        <div
+          className="h-full rounded-full bg-gradient-to-r from-cobalt-400 to-volt-400 transition-all duration-300"
+          style={{ width: `${(doneCount / steps.length) * 100}%` }}
+        />
       </div>
 
-      <div className="p-3">
-        {steps.map((step) => (
-          <Link
-            key={step.key}
-            to={step.to}
-            className="flex items-center gap-3 rounded-xl px-2 py-2.5 transition hover:bg-white/5"
-          >
-            {step.done ? (
-              <CheckCircle2 className="h-5 w-5 shrink-0" style={{ color: VOLT }} />
-            ) : (
-              <Circle className="h-5 w-5 shrink-0 text-white/25" />
-            )}
-            <span className="min-w-0 flex-1">
-              <span className={`block text-sm font-semibold ${step.done ? 'text-white/40 line-through' : 'text-white'}`}>
-                {step.label}
-              </span>
-              {!step.done && <span className="block text-xs text-white/45">{step.hint}</span>}
-            </span>
-            {!step.done && <ArrowRight className="h-4 w-4 shrink-0" style={{ color: COBALT }} />}
-          </Link>
-        ))}
-      </div>
-    </div>
+      <ol className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        {steps.map((step, index) => {
+          const isNext = step.key === nextKey;
+          return (
+            <li key={step.key} className="min-w-0">
+              <Link
+                to={step.to}
+                className={`group flex h-full items-start gap-3 rounded-2xl border p-3 transition ${
+                  isNext
+                    ? 'border-volt-400/40 bg-volt-400/[0.07] hover:bg-volt-400/[0.12]'
+                    : 'border-white/[0.06] bg-white/[0.02] hover:border-cobalt-400/40 hover:bg-white/[0.05]'
+                }`}
+              >
+                {step.done ? (
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" aria-hidden="true" />
+                ) : (
+                  <span
+                    className={`num mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[10px] font-bold ${
+                      isNext ? 'border-volt-400 text-volt-400' : 'border-white/25 text-white/55'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {index + 1}
+                  </span>
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className={`block text-sm font-semibold ${step.done ? 'text-white/50 line-through' : 'text-white'}`}>
+                    {step.label}
+                    {step.done ? <span className="sr-only"> (done)</span> : null}
+                  </span>
+                  {!step.done && <span className="mt-0.5 block text-xs text-white/55">{step.hint}</span>}
+                </span>
+                {!step.done && (
+                  <ArrowRight
+                    className={`mt-0.5 h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5 ${isNext ? 'text-volt-400' : 'text-cobalt-300'}`}
+                    aria-hidden="true"
+                  />
+                )}
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }

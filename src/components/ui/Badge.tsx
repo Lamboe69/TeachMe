@@ -23,14 +23,14 @@ const LIGHT_TONES: Record<BadgeTone, string> = {
 };
 
 const DARK_TONES: Record<BadgeTone, string> = {
-  neutral: 'bg-white/5 text-white/60 ring-white/10',
-  brand: 'bg-[rgba(21,88,201,0.25)] text-[#9cc4ff] ring-[rgba(21,88,201,0.5)]',
-  accent: 'bg-[rgba(212,255,36,0.12)] text-volt-400 ring-[rgba(212,255,36,0.3)]',
-  pending: 'bg-[rgba(251,191,36,0.12)] text-amber-300 ring-[rgba(251,191,36,0.3)]',
-  accepted: 'bg-[rgba(21,88,201,0.25)] text-[#9cc4ff] ring-[rgba(21,88,201,0.5)]',
-  completed: 'bg-[rgba(212,255,36,0.12)] text-volt-400 ring-[rgba(212,255,36,0.3)]',
-  cancelled: 'bg-[rgba(239,68,68,0.12)] text-red-300 ring-[rgba(239,68,68,0.3)]',
-  warning: 'bg-[rgba(239,68,68,0.12)] text-red-300 ring-[rgba(239,68,68,0.3)]',
+  neutral: 'bg-white/[0.06] text-white/70 ring-white/12',
+  brand: 'bg-[rgba(21,88,201,0.22)] text-cobalt-200 ring-[rgba(95,143,255,0.4)]',
+  accent: 'bg-[rgba(212,255,36,0.12)] text-volt-300 ring-[rgba(212,255,36,0.32)]',
+  pending: 'bg-[rgba(251,191,36,0.12)] text-amber-200 ring-[rgba(251,191,36,0.35)]',
+  accepted: 'bg-[rgba(21,88,201,0.22)] text-cobalt-200 ring-[rgba(95,143,255,0.4)]',
+  completed: 'bg-[rgba(16,185,129,0.14)] text-emerald-300 ring-[rgba(52,211,153,0.35)]',
+  cancelled: 'bg-[rgba(244,63,94,0.12)] text-rose-300 ring-[rgba(251,113,133,0.32)]',
+  warning: 'bg-[rgba(244,63,94,0.12)] text-rose-300 ring-[rgba(251,113,133,0.32)]',
 };
 
 export function Badge({
@@ -50,6 +50,7 @@ export function Badge({
     <span
       className={cn(
         'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset',
+        theme === 'dark' && 'shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-sm',
         (theme === 'dark' ? DARK_TONES : LIGHT_TONES)[tone],
         className,
       )}
