@@ -29,7 +29,10 @@ export interface TutorSummary {
   id: string;
   fullName: string;
   email: string | null;
+  /** Units students can book: passed and approved by an admin. */
   subjects: string[];
+  /** Every unit the tutor listed, passed or not. Only for that tutor and admins. */
+  listedSubjects?: string[];
   bio: string | null;
   hourlyRate: number;
   rating: number | null;

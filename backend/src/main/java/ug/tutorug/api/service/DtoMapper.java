@@ -24,9 +24,15 @@ public class DtoMapper {
     }
 
     public TutorResponse toTutor(User tutor, List<Review> reviews) {
+        return toTutor(tutor, reviews, false);
+    }
+
+    /** {@code preview} adds every unit the tutor listed, for the tutor and admins only. */
+    public TutorResponse toTutor(User tutor, List<Review> reviews, boolean preview) {
         TutorProfile profile = tutor.getTutorProfile();
 
-        List<String> subjects = profile == null ? List.of() : new ArrayList<>(profile.getSubjects());
+        List<AssessedUnitResponse> units = profile == null ? List.of()
+                : profile.teachableUnits().stream().map(AssessedUnitResponse::from).toList();
 
         List<AvailabilityResponse> availability = List.of();
         if (profile != null) {
@@ -42,7 +48,7 @@ public class DtoMapper {
         return new TutorResponse(
                 tutor.getId(),
                 tutor.getFullName(),
-                subjects,
+                units.stream().map(AssessedUnitResponse::unit).toList(),
                 tutor.getBio(),
                 profile == null ? 0L : profile.getHourlyRate(),
                 profile == null ? null : profile.getRating(),
@@ -55,8 +61,8 @@ public class DtoMapper {
                 reviewDtos,
                 profile != null && profile.isVerified(),
                 profile != null && profile.isFeatured(),
-                profile == null ? List.of()
-                        : profile.approvedUnits().stream().map(AssessedUnitResponse::from).toList());
+                units,
+                preview && profile != null ? new ArrayList<>(profile.getSubjects()) : null);
     }
 
     public AvailabilityResponse toAvailability(AvailabilitySlot slot) {

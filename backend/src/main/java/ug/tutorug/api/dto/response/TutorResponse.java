@@ -9,6 +9,7 @@ import java.util.List;
 public record TutorResponse(
         String id,
         String fullName,
+        /** Only units the tutor has passed and an admin has approved. */
         List<String> subjects,
         String bio,
         long hourlyRate,
@@ -23,5 +24,7 @@ public record TutorResponse(
         boolean verified,
         boolean featured,
         /** Units passed in the entrance assessment; separate from student ratings. */
-        List<AssessedUnitResponse> assessedUnits) {
+        List<AssessedUnitResponse> assessedUnits,
+        /** Every unit the tutor listed, passed or not; null unless the viewer is that tutor or an admin. */
+        List<String> listedSubjects) {
 }

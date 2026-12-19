@@ -142,12 +142,13 @@ public class DevDataSeeder implements ApplicationRunner {
         this.zone = ZoneId.of(properties.getTimeZone());
     }
 
-    /** Demo tutors were vetted before assessments existed; give each one a plausible passed unit. */
+    /** Demo tutors were vetted before assessments existed; give each a plausible pass in every seeded unit. */
     private static void addSampleAssessment(TutorProfile profile, Instant passedAt) {
-        if (profile.getSubjects().isEmpty() || !profile.getAssessedUnits().isEmpty()) return;
-        String unit = profile.getSubjects().iterator().next();
-        int score = 74 + Math.floorMod(profile.getUser().getFullName().hashCode(), 20);
-        profile.getAssessedUnits().add(new AssessedUnit(unit, score, passedAt, true));
+        VERIFIED.stream().filter(seed -> email(seed.name()).equals(profile.getUser().getEmail()))
+                .flatMap(seed -> seed.subjects().stream())
+                .filter(unit -> profile.getAssessedUnits().stream().noneMatch(u -> u.unit().equalsIgnoreCase(unit)))
+                .forEach(unit -> profile.getAssessedUnits().add(
+                        new AssessedUnit(unit, 74 + Math.floorMod(unit.hashCode(), 20), passedAt, true)));
     }
 
     /** Development databases seeded before assessments were added. */

@@ -140,7 +140,12 @@ class AssessmentIntegrationTest {
         Reply failed = submit(tutor, id, Map.of(), 0, 0);
         assertThat(failed.body().get("history").get(0).get("status").asText()).isEqualTo("FAILED");
         assertThat(failed.body().get("history").get(0).get("score").asInt()).isZero();
-        assertThat(failed.body().get("nextAttemptAt").isNull()).isFalse();
+        assertThat(unit(failed, "Physics").get("status").asText()).isEqualTo("NOT_PASSED");
+        assertThat(unit(failed, "Physics").get("nextAttemptAt").isNull()).isFalse();
+
+        // Only the failed unit has to wait.
+        String other = prepare(tutor, "Statistics").body().get("current").get("id").asText();
+        assertThat(send(post("/api/assessments/" + other + "/discard"), tutor.token()).status()).isEqualTo(200);
 
         Reply blocked = prepare(tutor, "Physics");
         assertThat(blocked.status()).isEqualTo(409);
@@ -151,6 +156,46 @@ class AssessmentIntegrationTest {
             a.setFinishedAt(Instant.now().minus(Duration.ofHours(24)).minusSeconds(5));
         });
         assertThat(prepare(tutor, "Physics").status()).isEqualTo(200);
+    }
+
+    @Test
+    void everyUnitIsVerifiedOnItsOwn() throws Exception {
+        Tutor tutor = tutor(); // lists Physics, which is never tested here
+        String admin = admin();
+        pass(tutor, "Algebra");
+        pass(tutor, "Calculus");
+        assertThat(send(decide(tutor, "Algebra", true), admin).status()).isEqualTo(400); // verify first
+        assertThat(send(verify(tutor), admin).status()).isEqualTo(200);
+        assertThat(subjects(tutor)).containsExactlyInAnyOrder("Algebra", "Calculus");
+
+        // A unit passed later stays hidden and cannot be booked until it is approved.
+        Reply done = pass(tutor, "Statistics");
+        assertThat(unit(done, "Statistics").get("status").asText()).isEqualTo("WAITING");
+        assertThat(unit(done, "Algebra").get("status").asText()).isEqualTo("VERIFIED");
+        assertThat(unit(done, "Physics").get("status").asText()).isEqualTo("NOT_PASSED");
+        assertThat(subjects(tutor)).doesNotContain("Statistics", "Physics");
+        String student = token(user(UserRole.STUDENT));
+        for (String hidden : List.of("Statistics", "Physics")) {
+            Reply booking = send(post("/api/sessions").contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(Map.of("tutorId", tutor.id(), "subject", hidden,
+                            "scheduledAt", "2099-01-05T09:00:00"))), student);
+            assertThat(booking.status()).isEqualTo(400);
+            assertThat(booking.message()).contains("not verified to teach");
+        }
+        assertThat(send(decide(tutor, "Statistics", true), tutor.token()).status()).isEqualTo(403);
+        assertThat(send(decide(tutor, "statistics", true), admin).status()).isEqualTo(200);
+        assertThat(subjects(tutor)).contains("Statistics");
+
+        // Rejecting one unit leaves the others alone, and the tutor can be tested again.
+        assertThat(send(decide(tutor, "Calculus", false), admin).status()).isEqualTo(200);
+        assertThat(subjects(tutor)).containsExactlyInAnyOrder("Algebra", "Statistics");
+        assertThat(unit(send(get("/api/assessments"), tutor.token()), "Calculus").get("status").asText())
+                .isEqualTo("REJECTED");
+        assertThat(prepare(tutor, "Calculus").status()).isEqualTo(200);
+
+        // The tutor still sees everything they listed; students do not.
+        assertThat(send(get("/api/tutors/" + tutor.id()), tutor.token()).body().get("listedSubjects")).hasSize(4);
+        assertThat(send(get("/api/tutors/" + tutor.id()), null).body().get("listedSubjects").isNull()).isTrue();
     }
 
     @Test
@@ -201,12 +246,12 @@ class AssessmentIntegrationTest {
     @Test
     void discardingIsLimitedAndOnlyPossibleBeforeStarting() throws Exception {
         Tutor tutor = tutor();
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 5; i++) {
             String id = prepare(tutor, "Physics").body().get("current").get("id").asText();
             assertThat(prepare(tutor, "Physics").status()).isEqualTo(409);
             assertThat(send(post("/api/assessments/" + id + "/discard"), tutor.token()).status()).isEqualTo(200);
         }
-        assertThat(prepare(tutor, "Physics").message()).contains("3 quizzes");
+        assertThat(prepare(tutor, "Physics").message()).contains("5 quizzes");
 
         Tutor other = tutor();
         String running = started(other);
@@ -235,6 +280,29 @@ class AssessmentIntegrationTest {
     private static MockHttpServletRequestBuilder verify(Tutor tutor) {
         return post("/api/admin/users/" + tutor.id() + "/verify").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"verified\":true}");
+    }
+
+    private static MockHttpServletRequestBuilder decide(Tutor tutor, String unit, boolean approved) {
+        return post("/api/admin/users/" + tutor.id() + "/units").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"unit\":\"" + unit + "\",\"approved\":" + approved + "}");
+    }
+
+    private Reply pass(Tutor tutor, String unit) throws Exception {
+        String id = prepare(tutor, unit).body().get("current").get("id").asText();
+        send(post("/api/assessments/" + id + "/start"), tutor.token());
+        return submit(tutor, id, perfect(id), 0, 0);
+    }
+
+    private static JsonNode unit(Reply overview, String name) {
+        for (JsonNode unit : overview.body().get("units")) {
+            if (unit.get("unit").asText().equals(name)) return unit;
+        }
+        throw new AssertionError(name + " is not in " + overview.body().get("units"));
+    }
+
+    private List<String> subjects(Tutor tutor) throws Exception {
+        return json.convertValue(send(get("/api/tutors/" + tutor.id()), null).body().get("subjects"),
+                new com.fasterxml.jackson.core.type.TypeReference<List<String>>() { });
     }
 
     private String started(Tutor tutor) throws Exception {

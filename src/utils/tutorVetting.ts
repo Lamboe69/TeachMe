@@ -75,7 +75,7 @@ export function vettingChecks(input: VettingInput): VettingCheck[] {
       key: 'assessment',
       label: 'Passed assessment',
       ok: units.length > 0,
-      detail: best ? `${best.score}% in ${best.unit}` : 'Not passed yet',
+      detail: best ? `${best.score}% in ${best.unit}${units.length > 1 ? ` +${units.length - 1} more` : ''}` : 'Not passed yet',
       missingPhrase: 'a passed course unit assessment',
       suggestion: 'Take and pass the short assessment for a course unit you want to teach.',
     },

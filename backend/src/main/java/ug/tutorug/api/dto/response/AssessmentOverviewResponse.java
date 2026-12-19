@@ -12,7 +12,6 @@ public record AssessmentOverviewResponse(
         AssessmentResponse current,
         /** Finished attempts, newest first. */
         List<AssessmentResponse> history,
-        List<AssessedUnitResponse> units,
-        /** When a new attempt is allowed; null means now. */
-        String nextAttemptAt) {
+        /** One entry for every unit the tutor listed or was tested on. */
+        List<UnitStatusResponse> units) {
 }

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -71,7 +72,7 @@ export function TutorProfileEditPage() {
       fullName: user.fullName ?? '',
       phone: user.phone ?? '',
       bio: user.bio ?? '',
-      subjects: (tutor?.subjects ?? []).join(', '),
+      subjects: (tutor?.listedSubjects ?? tutor?.subjects ?? []).join(', '),
       hourlyRate: tutor?.hourlyRate ? String(tutor.hourlyRate) : '',
       location: tutor?.location ?? '',
       yearsExperience: tutor?.yearsExperience != null ? String(tutor.yearsExperience) : '',
@@ -262,7 +263,10 @@ export function TutorProfileEditPage() {
                   <div>
                     <label htmlFor="tp-subjects" className="mb-1.5 block text-sm font-semibold text-white/85">Course units you teach</label>
                     <input id="tp-subjects" value={form.subjects} onChange={(e) => setForm({ ...form, subjects: e.target.value })} placeholder="e.g. Calculus, Database Systems, Statistics" className={inputClass} />
-                    <p className="mt-1.5 text-xs text-white/50">Separate each course unit with a comma.</p>
+                    <p className="mt-1.5 text-xs text-white/50">
+                      Separate each unit with a comma. Students only see units you are verified in.{' '}
+                      <Link to="/tutor/assessment" className="font-semibold text-volt-400 hover:underline">Get verified in a unit</Link>
+                    </p>
                     {subjectsPreview.length > 0 && (
                       <div className="mt-3 flex flex-wrap gap-2">
                         {subjectsPreview.map((subject) => (

@@ -92,15 +92,20 @@ retaking a unit), so grades and year of study are never asked for.
    The 20-minute clock runs on the server, and answers are autosaved.
 3. Multiple choice (49 points) is marked by the server, writing (51) by Claude
    against the notes. 70% passes. After a fail, the next attempt opens 24 hours
-   later.
+   later for that unit; other units can be tried straight away (5 quizzes a day).
 4. An admin checks the notes, answers and warning signs, then verifies. That
    publishes the score, which stays separate from student ratings.
+
+Each unit is verified on its own. A tutor can be verified in as many units as they
+like, but students only see and book the ones they have passed and an admin has
+approved. Once a tutor is verified, the admin approves or rejects each new unit.
 
 To try the real marker locally, run `ant auth login` (or set
 `ANTHROPIC_API_KEY`) and start the API with `AI_PROVIDER=claude`.
 
 **Upgrading:** tutors who were never verified disappear from search until they
-pass. Tutors already verified stay visible.
+pass. The same goes for verified tutors with no
+approved unit.
 
 ## Disputes
 

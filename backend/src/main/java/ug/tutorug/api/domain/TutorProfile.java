@@ -99,9 +99,19 @@ public class TutorProfile {
         return assessedUnits;
     }
 
-    /** What students see: units an admin has approved. */
-    public List<AssessedUnit> approvedUnits() {
-        return assessedUnits.stream().filter(AssessedUnit::approved).toList();
+    /**
+     * The only units students can see and book: passed, approved by an admin, and
+     * still listed by the tutor. Everything else in {@code subjects} stays private.
+     */
+    public List<AssessedUnit> teachableUnits() {
+        return assessedUnits.stream()
+                .filter(u -> u.approved() && subjects.stream().anyMatch(s -> s.equalsIgnoreCase(u.unit())))
+                .toList();
+    }
+
+    /** Whether students can find this tutor at all. */
+    public boolean isPublic() {
+        return verified && !teachableUnits().isEmpty();
     }
 
     public Set<String> getSubjects() {

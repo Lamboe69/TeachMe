@@ -1,5 +1,6 @@
 import { throwAppError } from '@/utils/apiError';
-import type { AdminAssessment, Assessment, AssessmentAnswers, AssessmentOverview } from '../assessment.types';
+import type { AdminAssessment, Assessment, AssessmentAnswers, AssessmentOverview, UnitStatus } from '../assessment.types';
+import type { TutorSummary } from '@/types';
 import { createId, findTutorById, getDb, saveDb, type DemoAssessment } from './db';
 
 /**
@@ -84,10 +85,31 @@ function toTutor(a: DemoAssessment): Assessment {
   };
 }
 
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** 24 hours after the latest failed attempt at this unit, or null when that is past. */
+function nextAttemptAt(attempts: DemoAssessment[], unit: string): string | null {
+  const retry = Math.max(0, ...attempts.filter((a) => a.status === 'FAILED' && same(a.unit, unit)).map((a) => new Date(a.finishedAt ?? 0).getTime() + RETRY_MS));
+  return retry > Date.now() ? new Date(retry).toISOString() : null;
+}
+
+function unitStatuses(tutor: TutorSummary, attempts: DemoAssessment[]): UnitStatus[] {
+  const units: UnitStatus[] = (tutor.assessedUnits ?? [])
+    .filter((u) => tutor.subjects.some((s) => same(s, u.unit)))
+    .map((u) => ({ unit: u.unit, status: tutor.verified && u.approved ? 'VERIFIED' : 'WAITING', score: u.score, nextAttemptAt: null }));
+  const waiting = attempts.map((a) => a.unit).filter((unit) => nextAttemptAt(attempts, unit));
+  for (const unit of [...tutor.subjects, ...waiting]) {
+    if (units.some((u) => same(u.unit, unit))) continue;
+    // A pass is only ever removed by an admin.
+    const last = attempts.find((a) => same(a.unit, unit) && a.score !== null);
+    units.push({ unit, status: last?.status === 'PASSED' ? 'REJECTED' : 'NOT_PASSED', score: null, nextAttemptAt: nextAttemptAt(attempts, unit) });
+  }
+  return units.sort((a, b) => a.unit.localeCompare(b.unit));
+}
+
 function overview(): AssessmentOverview {
   const tutor = currentTutor();
   const attempts = mine();
-  const retry = Math.max(0, ...attempts.filter((a) => a.status === 'FAILED').map((a) => new Date(a.finishedAt ?? 0).getTime() + RETRY_MS));
   const current = attempts.find((a) => a.score === null);
   return {
     verified: Boolean(tutor.verified),
@@ -96,8 +118,7 @@ function overview(): AssessmentOverview {
     simulated: true,
     current: current ? toTutor(current) : null,
     history: attempts.filter((a) => a.score !== null).map(toTutor),
-    units: [...(tutor.assessedUnits ?? [])],
-    nextAttemptAt: retry > Date.now() ? new Date(retry).toISOString() : null,
+    units: unitStatuses(tutor, attempts),
   };
 }
 
@@ -113,9 +134,9 @@ export async function prepare(rawUnit: string, notes: File[]): Promise<Assessmen
   if (!notes.length) throwAppError(400, 'Upload your lecture notes for this unit.', { notes: 'Upload your lecture notes for this unit.' });
   const state = overview();
   if (state.current) throwAppError(409, 'Finish the quiz you already have first.');
-  if (state.nextAttemptAt) throwAppError(409, 'You can try again 24 hours after your last attempt.');
-  if (state.units.some((u) => u.approved && u.unit.toLowerCase() === unit.toLowerCase())) {
-    throwAppError(409, `You have already passed the assessment for ${unit}.`);
+  if (nextAttemptAt(mine(), unit)) throwAppError(409, `You can try ${unit} again 24 hours after your last attempt.`);
+  if (currentTutor().assessedUnits?.some((u) => u.approved && same(u.unit, unit))) {
+    throwAppError(409, `You have already passed the assessment for ${unit}. If students cannot see it, add it to the course units on your profile.`);
   }
   const db = getDb();
   db.assessments = [
@@ -187,15 +208,15 @@ export async function submit(id: string, payload: AssessmentAnswers): Promise<As
   a.status = a.score >= PASS_MARK ? 'PASSED' : 'FAILED';
   if (a.status === 'PASSED') {
     const tutor = currentTutor();
-    const same = (value: string) => value.toLowerCase() === a.unit.toLowerCase();
+    const isUnit = (value: string) => same(value, a.unit);
     const units = tutor.assessedUnits ?? [];
-    if (!units.some((u) => u.approved && same(u.unit))) {
+    if (!units.some((u) => u.approved && isUnit(u.unit))) {
       tutor.assessedUnits = [
-        ...units.filter((u) => !same(u.unit)),
+        ...units.filter((u) => !isUnit(u.unit)),
         { unit: a.unit, score: a.score, passedAt: a.finishedAt, approved: false },
       ];
     }
-    if (!tutor.subjects.some(same)) tutor.subjects = [...tutor.subjects, a.unit];
+    if (!tutor.subjects.some(isUnit)) tutor.subjects = [...tutor.subjects, a.unit];
   }
   saveDb();
   return overview();

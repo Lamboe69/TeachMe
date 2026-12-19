@@ -8,9 +8,16 @@ function delay(ms = 400): Promise<void> {
   });
 }
 
-/** Students only see units an admin has approved. */
-function publicView(tutor: TutorSummary): TutorSummary {
-  return { ...tutor, assessedUnits: (tutor.assessedUnits ?? []).filter((unit) => unit.approved) };
+/** Students only see units that are passed, approved by an admin and still listed by the tutor. */
+export function publicView(tutor: TutorSummary): TutorSummary {
+  const listed = new Set(tutor.subjects.map((subject) => subject.toLowerCase()));
+  const assessedUnits = (tutor.assessedUnits ?? []).filter((u) => u.approved && listed.has(u.unit.toLowerCase()));
+  return { ...tutor, assessedUnits, subjects: assessedUnits.map((u) => u.unit) };
+}
+
+/** Whether students can find this tutor at all. */
+export function isPublic(tutor: TutorSummary): boolean {
+  return Boolean(tutor.verified) && !isUserSuspended(tutor.id) && publicView(tutor).subjects.length > 0;
 }
 
 function matches(tutor: TutorSummary, query: TutorQuery): boolean {
@@ -39,9 +46,10 @@ export async function list(query: TutorQuery = {}): Promise<Page<TutorSummary>> 
   const db = getDb();
   // Suspended tutors are hidden from search; featured tutors are listed first.
   const filtered = db.tutors
-    .filter((tutor) => tutor.verified && !isUserSuspended(tutor.id) && matches(tutor, query))
+    .filter(isPublic)
+    .map(publicView)
+    .filter((tutor) => matches(tutor, query))
     .map((tutor, index) => ({ tutor, index }))
-    .map(({ tutor, index }) => ({ tutor: publicView(tutor), index }))
     .sort((a, b) => Number(Boolean(b.tutor.featured)) - Number(Boolean(a.tutor.featured)) || a.index - b.index)
     .map(({ tutor }) => tutor);
 
@@ -66,7 +74,7 @@ export async function get(id: string): Promise<Tutor> {
   // Unverified tutors are visible only to themselves and to admins.
   const viewer = db.users.find((user) => user.id === db.currentUserId);
   const mayPreview = viewer?.id === id || viewer?.role === 'ADMIN';
-  if (!tutor || isUserSuspended(tutor.id) || !(tutor.verified || mayPreview)) {
+  if (!tutor || isUserSuspended(tutor.id) || !(isPublic(tutor) || mayPreview)) {
     throwAppError(404, 'We could not find that tutor. They may no longer be on Tutor UG.');
   }
   const reviews = db.reviews
@@ -74,6 +82,7 @@ export async function get(id: string): Promise<Tutor> {
     .map(toPublicReview);
   return {
     ...publicView(tutor),
+    ...(mayPreview ? { listedSubjects: [...tutor.subjects] } : {}),
     rating:
       reviews.length > 0
         ? Math.round((reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length) * 10) /
@@ -96,6 +105,6 @@ export async function getSubjects(): Promise<string[]> {
   await delay(150);
   const db = getDb();
   const subjects = new Set<string>();
-  db.tutors.filter((tutor) => tutor.verified && !isUserSuspended(tutor.id)).forEach((tutor) => tutor.subjects.forEach((subject) => subjects.add(subject)));
+  db.tutors.filter(isPublic).map(publicView).forEach((tutor) => tutor.subjects.forEach((subject) => subjects.add(subject)));
   return Array.from(subjects).sort();
 }

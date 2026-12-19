@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import ug.tutorug.api.chat.ChatWebSocketHandler;
 import ug.tutorug.api.config.AppProperties;
+import ug.tutorug.api.domain.AssessedUnit;
 import ug.tutorug.api.domain.AvailabilitySlot;
 import ug.tutorug.api.domain.SessionMessage;
 import ug.tutorug.api.domain.SessionStatus;
@@ -172,12 +173,20 @@ public class SessionService {
         User tutor = userRepository.findById(request.tutorId())
                 .filter(u -> u.getRole() == UserRole.TUTOR && !u.isSuspended())
                 // Nobody can be booked before an admin has verified them.
-                .filter(u -> u.getTutorProfile() != null && u.getTutorProfile().isVerified())
+                .filter(u -> u.getTutorProfile() != null && u.getTutorProfile().isPublic())
                 .orElseThrow(() -> ApiException.notFound("We could not find that tutor."));
 
         if (tutor.getId().equals(student.getId())) {
             throw ApiException.badRequest("You cannot book a session with yourself.");
         }
+
+        // Being verified in one unit does not allow a tutor to be booked for another.
+        String unit = tutor.getTutorProfile().teachableUnits().stream()
+                .map(AssessedUnit::unit)
+                .filter(u -> u.equalsIgnoreCase(request.subject().trim()))
+                .findFirst()
+                .orElseThrow(() -> ApiException.badRequest("This tutor is not verified to teach that course unit.",
+                        "subject", "Choose one of the tutor's verified units."));
 
         LocalDateTime scheduled = Scheduling.parseScheduledAt(request.scheduledAt());
         if (scheduled == null) {
@@ -237,7 +246,7 @@ public class SessionService {
         TutoringSession session = new TutoringSession();
         session.setStudent(student);
         session.setTutor(tutor);
-        session.setSubject(request.subject().trim());
+        session.setSubject(unit);
         session.setScheduledAt(scheduled);
         session.setDurationMinutes(duration);
         session.setStatus(SessionStatus.REQUESTED);

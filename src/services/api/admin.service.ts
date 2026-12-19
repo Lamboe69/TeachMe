@@ -328,6 +328,11 @@ export async function setTutorVerified(userId: string, verified: boolean): Promi
   return mapAdminUser(data);
 }
 
+export async function decideTutorUnit(userId: string, unit: string, approved: boolean): Promise<AdminUser> {
+  const { data } = await apiClient.post(`${BASE}/users/${userId}/units`, { unit, approved });
+  return mapAdminUser(data);
+}
+
 export async function listAssessments(userId: string): Promise<AdminAssessment[]> {
   return (await apiClient.get<AdminAssessment[]>(`${BASE}/users/${userId}/assessments`)).data;
 }

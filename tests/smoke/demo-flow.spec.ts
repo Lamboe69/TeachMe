@@ -150,8 +150,12 @@ test.describe('Tutor UG — demo mode smoke tests', () => {
     await page.getByRole('button', { name: 'Submit answers' }).click();
     await page.getByRole('button', { name: 'Submit', exact: true }).click();
 
-    await expect(page.getByRole('heading', { name: 'You can try again soon' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Prepare my quiz' })).toHaveCount(0);
+    const failed = page.getByRole('list', { name: 'Your course units' }).getByRole('listitem').filter({ hasText: 'Organic Chemistry' });
+    await expect(failed).toContainText('Try again');
+    await expect(failed.getByRole('button')).toHaveCount(0);
+    // Other units can still be taken.
+    await page.getByRole('button', { name: 'Take the Mathematics quiz' }).click();
+    await expect(page.getByLabel(/Course unit/)).toHaveValue('Mathematics');
   });
 
   test('session detail and feedback flow', async ({ page }) => {

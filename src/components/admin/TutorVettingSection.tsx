@@ -87,6 +87,10 @@ export function TutorVettingSection({
       .map((u) => ({ user: u, vetting: tutorVetting(u) }))
       .sort((a, b) => rank(a.user, a.vetting) - rank(b.user, b.vetting) || (a.user.createdAt ?? '').localeCompare(b.user.createdAt ?? ''));
   }, [tutors]);
+  const newUnits = useMemo(
+    () => tutors.filter((u) => !u.suspended).map((u) => ({ user: u, units: tutorVetting(u).unitsToApprove })).filter((x) => x.units.length),
+    [tutors],
+  );
   const verified = useMemo(() => {
     const rows = tutors.filter((u) => u.verified && matchesSearch(search, u.fullName, u.email, ...(u.tutor?.subjects ?? [])));
     return sortRows(rows, sort, (u, key) => {
@@ -254,6 +258,24 @@ export function TutorVettingSection({
         )}
       </OpsPanel>
 
+      {newUnits.length ? (
+        <OpsPanel>
+          <OpsPanelHeader title="New units to approve" hint="Verified tutors who passed another quiz. Students cannot book these units yet." />
+          <ul className="divide-y divide-slate-200/70">
+            {newUnits.map(({ user: u, units }) => (
+              <li key={u.id} className="flex flex-wrap items-center gap-3 p-4">
+                <Avatar name={u.fullName} src={u.avatarUrl} size="sm" />
+                <div className="min-w-0 flex-1 basis-48">
+                  <p className="font-semibold text-slate-900">{u.fullName}</p>
+                  <p className="text-sm text-slate-600">{units.map((unit) => `${unit.unit} (${unit.score}%)`).join(', ')}</p>
+                </div>
+                <AdminButton icon={PanelRightOpen} onClick={() => drawer.open(u.id)}>Review</AdminButton>
+              </li>
+            ))}
+          </ul>
+        </OpsPanel>
+      ) : null}
+
       <OpsPanel>
         <OpsPanelHeader title="Verified tutors" hint="Featured tutors are listed first in search. Click a row for the full profile." />
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200/70 p-4">
@@ -286,13 +308,10 @@ export function TutorVettingSection({
                       src={u.avatarUrl}
                       meta={<BadgeCheck className="h-3.5 w-3.5 shrink-0 text-[#2563eb]" aria-label="Verified" />}
                     />
-                    {u.suspended || !tutorVetting(u).complete || tutorVetting(u).hasUnitToApprove ? (
+                    {u.suspended || !tutorVetting(u).complete ? (
                       <div className="mt-1 flex flex-wrap gap-1 pl-12">
                         {u.suspended ? <SuspendedBadge /> : null}
                         <IncompleteWarning vetting={tutorVetting(u)} />
-                        {tutorVetting(u).hasUnitToApprove ? (
-                          <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-[#1e40af] ring-1 ring-inset ring-blue-200">New unit to approve</span>
-                        ) : null}
                       </div>
                     ) : null}
                   </td>

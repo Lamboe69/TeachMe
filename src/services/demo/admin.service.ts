@@ -447,6 +447,21 @@ export async function setTutorVerified(userId: string, verified: boolean): Promi
   return toAdminUser(user);
 }
 
+export async function decideTutorUnit(userId: string, unit: string, approved: boolean): Promise<AdminUser> {
+  await delay(350);
+  const admin = requireAdmin();
+  const user = findManagedUser(userId);
+  const tutor = findTutorRecord(user, 'verified');
+  const passed = tutor.assessedUnits?.find((u) => u.unit.toLowerCase() === unit.trim().toLowerCase());
+  if (!passed) throwAppError(404, 'This tutor has not passed an assessment in that unit.');
+  if (approved && !tutor.verified) throwAppError(400, 'Verify the tutor first. That approves every unit they have passed.');
+  if (approved) passed.approved = true;
+  else tutor.assessedUnits = tutor.assessedUnits?.filter((u) => u !== passed);
+  appendAudit(admin, approved ? 'TUTOR_UNIT_APPROVED' : 'TUTOR_UNIT_REJECTED', 'USER', user.id, user.fullName, `${passed.score}% in ${passed.unit}`);
+  saveDb();
+  return toAdminUser(user);
+}
+
 export async function listAssessments(userId: string): Promise<AdminAssessment[]> {
   await delay(250);
   requireAdmin();

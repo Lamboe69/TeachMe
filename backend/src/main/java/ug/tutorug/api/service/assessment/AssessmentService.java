@@ -12,7 +12,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import ug.tutorug.api.domain.AssessedUnit;
@@ -25,9 +27,10 @@ import ug.tutorug.api.domain.User;
 import ug.tutorug.api.domain.UserRole;
 import ug.tutorug.api.dto.request.AssessmentAnswersRequest;
 import ug.tutorug.api.dto.response.AdminAssessmentResponse;
-import ug.tutorug.api.dto.response.AssessedUnitResponse;
 import ug.tutorug.api.dto.response.AssessmentOverviewResponse;
 import ug.tutorug.api.dto.response.AssessmentResponse;
+import ug.tutorug.api.dto.response.UnitStatusResponse;
+import ug.tutorug.api.dto.response.UnitStatusResponse.Status;
 import ug.tutorug.api.error.ApiException;
 import ug.tutorug.api.repository.AssessmentDocumentRepository;
 import ug.tutorug.api.repository.AssessmentRepository;
@@ -50,7 +53,7 @@ public class AssessmentService {
     public static final int PASS_MARK = 70;
     public static final int MINUTES = 20;
     static final Duration RETRY_AFTER = Duration.ofHours(24);
-    static final int MAX_QUIZZES_PER_DAY = 3;
+    static final int MAX_QUIZZES_PER_DAY = 5;
 
     /** Multiple choice is worth 49 and writing 51, so guessing alone can never pass. */
     private static final int MCQ_POINTS = 7;
@@ -282,11 +285,11 @@ public class AssessmentService {
             throw ApiException.conflict("Finish the quiz you already have first.");
         }
         if (profile.getAssessedUnits().stream().anyMatch(u -> u.approved() && u.unit().equalsIgnoreCase(unit))) {
-            throw ApiException.conflict("You have already passed the assessment for " + unit + ".");
+            throw ApiException.conflict("You have already passed the assessment for " + unit
+                    + ". If students cannot see it, add it to the course units on your profile.");
         }
-        Instant next = nextAttemptAt(attempts);
-        if (next != null) {
-            throw ApiException.conflict("You can try again 24 hours after your last attempt.");
+        if (nextAttemptAt(attempts, unit) != null) {
+            throw ApiException.conflict("You can try " + unit + " again 24 hours after your last attempt.");
         }
         if (assessments.countByTutorIdAndCreatedAtAfter(tutorId, Instant.now().minus(Duration.ofDays(1)))
                 >= MAX_QUIZZES_PER_DAY) {
@@ -295,9 +298,10 @@ public class AssessmentService {
         }
     }
 
-    /** 24 hours after the latest failed attempt, whatever the unit; null when that is past. */
-    private static Instant nextAttemptAt(List<Assessment> attempts) {
+    /** 24 hours after the latest failed attempt at this unit; null when that is past. */
+    private static Instant nextAttemptAt(List<Assessment> attempts, String unit) {
         return attempts.stream()
+                .filter(a -> a.getUnit().equalsIgnoreCase(unit))
                 .filter(a -> a.getStatus() == AssessmentStatus.FAILED && a.getFinishedAt() != null)
                 .map(a -> a.getFinishedAt().plus(RETRY_AFTER))
                 .filter(at -> at.isAfter(Instant.now()))
@@ -424,7 +428,6 @@ public class AssessmentService {
         return tx.execute(status -> {
             TutorProfile profile = profiles.findById(tutorId).orElseThrow();
             List<Assessment> attempts = assessments.findByTutorIdOrderByCreatedAtDesc(tutorId);
-            Instant next = nextAttemptAt(attempts);
             return new AssessmentOverviewResponse(
                     profile.isVerified(), PASS_MARK, MINUTES, ai.simulated(),
                     attempts.stream().filter(AssessmentService::open)
@@ -432,9 +435,31 @@ public class AssessmentService {
                                     || a.getCreatedAt().plus(AI_STALE_AFTER).isAfter(Instant.now()))
                             .findFirst().map(this::toTutor).orElse(null),
                     attempts.stream().filter(a -> a.getScore() != null).map(this::toTutor).toList(),
-                    profile.getAssessedUnits().stream().map(AssessedUnitResponse::from).toList(),
-                    next == null ? null : next.toString());
+                    unitStatuses(profile, attempts));
         });
+    }
+
+    private static List<UnitStatusResponse> unitStatuses(TutorProfile profile, List<Assessment> attempts) {
+        Map<String, UnitStatusResponse> units = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        profile.getAssessedUnits().forEach(u -> {
+            boolean listed = profile.getSubjects().stream().anyMatch(s -> s.equalsIgnoreCase(u.unit()));
+            if (!listed) return; // the tutor chose to stop teaching it
+            units.put(u.unit(), new UnitStatusResponse(u.unit(),
+                    profile.isVerified() && u.approved() ? Status.VERIFIED : Status.WAITING, u.score(), null));
+        });
+        Stream.concat(profile.getSubjects().stream(), attempts.stream()
+                        .filter(a -> nextAttemptAt(attempts, a.getUnit()) != null).map(Assessment::getUnit))
+                .filter(unit -> !units.containsKey(unit))
+                .forEach(unit -> {
+                    Instant next = nextAttemptAt(attempts, unit);
+                    // A pass is only ever removed by an admin.
+                    boolean rejected = attempts.stream()
+                            .filter(a -> a.getUnit().equalsIgnoreCase(unit) && a.getScore() != null)
+                            .findFirst().filter(a -> a.getStatus() == AssessmentStatus.PASSED).isPresent();
+                    units.put(unit, new UnitStatusResponse(unit, rejected ? Status.REJECTED : Status.NOT_PASSED,
+                            null, next == null ? null : next.toString()));
+                });
+        return List.copyOf(units.values());
     }
 
     private AssessmentResponse toTutor(Assessment a) {

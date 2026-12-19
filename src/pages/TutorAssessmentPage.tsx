@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Check, ClipboardCheck, Clock, Hourglass, Play, RotateCcw, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Check, ClipboardCheck, Clock, Play, RotateCcw, Sparkles } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { AssessmentQuiz } from '@/components/tutor/AssessmentQuiz';
 import { NotesPicker } from '@/components/tutor/NotesPicker';
+import { UnitList } from '@/components/tutor/UnitList';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Form';
@@ -35,6 +36,8 @@ export function TutorAssessmentPage() {
   const { data, setData, reload } = state;
   const [busy, setBusy] = useState(false);
   const current = data?.current ?? null;
+  const [picked, setPicked] = useState({ unit: '', count: 0 });
+  const formRef = useRef<HTMLDivElement>(null);
 
   const run = useCallback(async (action: () => Promise<AssessmentOverview>) => {
     setBusy(true);
@@ -78,15 +81,15 @@ export function TutorAssessmentPage() {
     );
   }
 
-  const awaitingApproval = data.units.filter((u) => !u.approved);
-  const step = current ? 1 : awaitingApproval.length ? 2 : 0;
+  const waitingForAdmin = data.units.some((u) => u.status === 'WAITING');
+  const step = current ? 1 : waitingForAdmin ? 2 : 0;
 
   return (
     <AppShell title="Assessment">
       <div className="space-y-6">
         <section className="hero-panel p-6 sm:p-8">
           <h2 className="font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-            {data.verified ? 'Add another course unit' : 'Get verified to teach'}
+            {data.verified ? 'Teach more course units' : 'Get verified to teach'}
           </h2>
           <p className="mt-2 max-w-xl text-sm text-white/80 sm:text-base">
             Students want someone who teaches the way their lecturer does. Show that you can, whatever year you are in.
@@ -124,27 +127,29 @@ export function TutorAssessmentPage() {
           </Alert>
         ) : null}
 
-        {awaitingApproval.length ? (
+        {waitingForAdmin && !data.verified ? (
           <Alert tone="success" title="Passed: waiting for an admin">
-            {awaitingApproval.map((u) => `${u.unit} (${u.score}%)`).join(', ')}. An admin will look at your answers next.
-            {data.verified ? ' The score appears on your profile once approved.' : ' Meanwhile, make sure your profile and availability are complete.'}
+            Meanwhile, make sure your bio, rate and availability are complete. You can also take a quiz in another unit.
           </Alert>
-        ) : data.verified ? (
-          <Alert tone="success" title="You are verified">Students can find and book you. You can be assessed in more course units below.</Alert>
         ) : null}
 
-        {current ? (
-          <CurrentStep current={current} minutes={data.minutes} busy={busy} run={run} onSubmit={submit} />
-        ) : data.nextAttemptAt ? (
-          <section className="glass flex items-start gap-4 p-6">
-            <span className="icon-tile icon-tile-amber h-11 w-11 shrink-0"><Hourglass className="h-5 w-5" aria-hidden="true" /></span>
-            <div>
-              <h3 className="font-display text-lg font-bold text-white">You can try again soon</h3>
-              <p className="mt-1 text-sm text-white/70">Your next attempt opens on {formatDateTime(data.nextAttemptAt)}, with new questions. Use the feedback below to prepare.</p>
-            </div>
-          </section>
-        ) : (
-          <NotesForm busy={busy} setBusy={setBusy} onReady={setData} />
+        {current ? <CurrentStep current={current} minutes={data.minutes} busy={busy} run={run} onSubmit={submit} /> : null}
+
+        {data.units.length ? (
+          <UnitList
+            units={data.units}
+            canStart={!current && !busy}
+            onTake={(unit) => {
+              setPicked((last) => ({ unit, count: last.count + 1 }));
+              formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+          />
+        ) : null}
+
+        {current ? null : (
+          <div ref={formRef} className="scroll-mt-24">
+            <NotesForm key={picked.count} initialUnit={picked.unit} busy={busy} setBusy={setBusy} onReady={(next) => { setData(next); setPicked((last) => ({ unit: '', count: last.count + 1 })); }} />
+          </div>
         )}
 
         {data.history.length ? (
@@ -183,7 +188,7 @@ function CurrentStep({ current, minutes, busy, run, onSubmit }: {
       <ul className="mt-4 space-y-2.5 text-sm text-white/75">
         <li className="flex gap-3"><Clock className="mt-0.5 h-4 w-4 shrink-0 text-volt-400" aria-hidden="true" />10 questions from your notes in {minutes} minutes. The clock keeps running if you close the page.</li>
         <li className="flex gap-3"><ClipboardCheck className="mt-0.5 h-4 w-4 shrink-0 text-volt-400" aria-hidden="true" />Answer the way your lecturer taught it. Work alone, without notes or AI. Leaving the page and pasting answers are recorded for the admin.</li>
-        <li className="flex gap-3"><RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-volt-400" aria-hidden="true" />If you do not pass, you can try again after 24 hours with new questions.</li>
+        <li className="flex gap-3"><RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-volt-400" aria-hidden="true" />If you do not pass, you can try this unit again after 24 hours with new questions.</li>
       </ul>
       <div className="mt-6 flex flex-wrap gap-3">
         <Button leftIcon={Play} loading={busy} onClick={() => run(() => services.assessments.start(current.id))}>Start the quiz</Button>
@@ -193,8 +198,8 @@ function CurrentStep({ current, minutes, busy, run, onSubmit }: {
   );
 }
 
-function NotesForm({ busy, setBusy, onReady }: { busy: boolean; setBusy: (busy: boolean) => void; onReady: (data: AssessmentOverview) => void }) {
-  const [unit, setUnit] = useState('');
+function NotesForm({ initialUnit, busy, setBusy, onReady }: { initialUnit: string; busy: boolean; setBusy: (busy: boolean) => void; onReady: (data: AssessmentOverview) => void }) {
+  const [unit, setUnit] = useState(initialUnit);
   const [notes, setNotes] = useState<File[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
@@ -222,7 +227,7 @@ function NotesForm({ busy, setBusy, onReady }: { busy: boolean; setBusy: (busy: 
 
   return (
     <form onSubmit={submit} noValidate className="glass space-y-5 p-6">
-      <h3 className="font-display text-xl font-bold text-white">Which unit do you want to teach?</h3>
+      <h3 className="font-display text-xl font-bold text-white">Take a quiz in a unit</h3>
       <Input
         label="Course unit"
         placeholder="e.g. Organic Chemistry"

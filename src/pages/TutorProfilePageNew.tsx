@@ -1,3 +1,4 @@
+import { UnitScore } from '@/components/tutor/UnitScore';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -297,21 +298,18 @@ export function TutorProfilePageNew() {
                         <li key={subject}>
                           <Link
                             to={`/tutors?subject=${encodeURIComponent(subject)}`}
-                            className="inline-flex min-h-8 items-center rounded-full border border-white/20 bg-night-950/30 px-3 text-xs font-semibold text-white transition hover:border-volt-400/70 hover:text-volt-300"
+                            className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-white/20 bg-night-950/30 px-3 text-xs font-semibold text-white transition hover:border-volt-400/70 hover:text-volt-300"
                           >
                             {subject}
+                            <UnitScore tutor={tutor} unit={subject} />
                           </Link>
                         </li>
                       ))}
                     </ul>
                   )}
                   {tutor.assessedUnits?.length ? (
-                    <p className="mt-4 flex items-start gap-1.5 text-sm font-medium text-emerald-300">
-                      <BadgeCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
-                      <span>
-                        Assessed by Tutor UG: {tutor.assessedUnits.map((u) => `${u.score}% in ${u.unit}`).join(', ')}
-                        <span className="block text-xs font-normal text-white/60">A quiz on the lecture notes they teach from, separate from student ratings.</span>
-                      </span>
+                    <p className="mt-3 text-xs text-white/65">
+                      Percentages are scores from Tutor UG quizzes on the tutor’s lecture notes, separate from student ratings.
                     </p>
                   ) : null}
                 </div>
@@ -319,7 +317,7 @@ export function TutorProfilePageNew() {
             </section>
 
             {/* Stats */}
-            <dl className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-3 sm:gap-4 2xl:grid-cols-4">
               {stats.map((stat) => (
                 <div key={stat.label} className="glass flex min-w-0 flex-col items-start gap-3 p-4 sm:flex-row sm:items-center">
                   <span className={`icon-tile ${stat.tile} h-10 w-10`}>

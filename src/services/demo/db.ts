@@ -98,7 +98,7 @@ export const DEMO_TUTOR_EMAIL = 'sarah.demo@tutorug.ug';
 export const DEMO_ADMIN_EMAIL = 'admin@tutorug.ug';
 export const DEMO_PASSWORD = 'Demo1234';
 
-const STORAGE_KEY = 'tutorug.demo.db.v9';
+const STORAGE_KEY = 'tutorug.demo.db.v10';
 
 function at(daysFromNow: number, hour: number, minute = 0): string {
   const date = new Date();
@@ -981,12 +981,12 @@ function seed(): DemoDb {
       verified: VERIFIED_TUTORS.has(tutor.id),
       featured: FEATURED_TUTORS.has(tutor.id),
       // Peter (tutor-005) has not taken the assessment yet.
-      assessedUnits: tutor.id === 'tutor-005' ? [] : [{
-        unit: tutor.subjects[0] ?? 'Mathematics',
-        score: 74 + ((index * 7) % 20),
+      assessedUnits: tutor.id === 'tutor-005' ? [] : tutor.subjects.map((unit, i) => ({
+        unit,
+        score: 74 + ((index * 7 + i * 5) % 20),
         passedAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
         approved: VERIFIED_TUTORS.has(tutor.id),
-      }],
+      })),
       // Peter (tutor-005) signed up but never set a schedule.
       availability: tutor.id === 'tutor-005'
         ? buildAvailability(index).map((slot) => ({ ...slot, enabled: false }))

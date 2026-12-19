@@ -291,8 +291,9 @@ class SecurityAndLedgerIntegrationTest {
                 .andReturn()).get("platformWalletBalance").asLong();
     }
 
-    private String bookingJson(String tutorId, String scheduledAt, int duration) {
-        return "{\"tutorId\":\"" + tutorId + "\",\"subject\":\"Physics\",\"scheduledAt\":\"" + scheduledAt
+    private String bookingJson(String tutorId, String scheduledAt, int duration) throws Exception {
+        String unit = json(mockMvc.perform(get("/api/tutors/" + tutorId)).andReturn()).get("subjects").get(0).asText();
+        return "{\"tutorId\":\"" + tutorId + "\",\"subject\":\"" + unit + "\",\"scheduledAt\":\"" + scheduledAt
                 + "\",\"durationMinutes\":" + duration + "}";
     }
 

@@ -34,6 +34,16 @@ export interface Assessment {
   writtenFeedback: { prompt: string; marks: number; outOf: number; feedback: string }[];
 }
 
+/** Where a tutor stands with one course unit. */
+export interface UnitStatus {
+  unit: string;
+  /** WAITING: passed, not approved yet. REJECTED: passed, but an admin turned it down. */
+  status: 'NOT_PASSED' | 'WAITING' | 'VERIFIED' | 'REJECTED';
+  score: number | null;
+  /** When a quiz on this unit may be taken again; null means now. */
+  nextAttemptAt: string | null;
+}
+
 export interface AssessmentOverview {
   verified: boolean;
   passMark: number;
@@ -43,9 +53,8 @@ export interface AssessmentOverview {
   current: Assessment | null;
   /** Marked attempts, newest first. */
   history: Assessment[];
-  units: AssessedUnit[];
-  /** When a new attempt is allowed; null means now. */
-  nextAttemptAt: string | null;
+  /** One entry for every unit the tutor listed or was tested on. */
+  units: UnitStatus[];
 }
 
 export interface AssessmentAnswers {
