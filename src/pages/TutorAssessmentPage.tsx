@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { ClipboardCheck, Clock, Hourglass, Play, RotateCcw, Sparkles } from 'lucide-react';
+import { Check, ClipboardCheck, Clock, Hourglass, Play, RotateCcw, Sparkles } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { AssessmentQuiz } from '@/components/tutor/AssessmentQuiz';
+import { NotesPicker } from '@/components/tutor/NotesPicker';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Form';
@@ -78,23 +79,48 @@ export function TutorAssessmentPage() {
   }
 
   const awaitingApproval = data.units.filter((u) => !u.approved);
+  const step = current ? 1 : awaitingApproval.length ? 2 : 0;
 
   return (
     <AppShell title="Assessment">
       <div className="space-y-6">
         <section className="hero-panel p-6 sm:p-8">
-          <p className="eyebrow">Become a verified tutor</p>
-          <h2 className="mt-2 font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">Show what you know</h2>
-          <p className="mt-2 max-w-2xl text-sm text-white/75 sm:text-base">
-            Students want someone who teaches the unit the way the lecturer does. Upload your lecture notes and take a {data.minutes}-minute quiz
-            written from them, whatever year you are in.
-            Score {data.passMark}% or more, and once an admin approves you, students can find and book you.
+          <h2 className="font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
+            {data.verified ? 'Add another course unit' : 'Get verified to teach'}
+          </h2>
+          <p className="mt-2 max-w-xl text-sm text-white/80 sm:text-base">
+            Students want someone who teaches the way their lecturer does. Show that you can, whatever year you are in.
           </p>
+          <ol className="mt-6 grid gap-3 md:grid-cols-3">
+            {[
+              { title: 'Upload your notes', text: 'The lecture notes you will teach from.' },
+              { title: 'Take the quiz', text: `10 questions from your notes in ${data.minutes} minutes. Pass with ${data.passMark}%.` },
+              { title: 'Get approved', text: 'An admin checks your notes and answers.' },
+            ].map(({ title, text }, index) => {
+              const here = index === step;
+              const done = index < step;
+              return (
+                <li
+                  key={title}
+                  aria-current={here ? 'step' : undefined}
+                  className={cn('flex gap-3 rounded-2xl border p-4', here ? 'border-volt-400/70 bg-black/30' : 'border-white/15 bg-black/15')}
+                >
+                  <span className={cn('num grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm font-bold', here || done ? 'bg-volt-400 text-black' : 'bg-white/15 text-white')}>
+                    {done ? <Check className="h-4 w-4" aria-label="Done" /> : index + 1}
+                  </span>
+                  <span>
+                    <span className="block font-semibold text-white">{title}</span>
+                    <span className="mt-0.5 block text-sm text-white/75">{text}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
         </section>
 
         {data.simulated ? (
-          <Alert tone="warning" title="Practice marker">
-            This environment does not use AI. Questions are samples, not from your notes, and written answers are marked by length.
+          <Alert tone="warning" title="Practice mode">
+            AI is not connected here, so you get sample questions instead of questions from your notes.
           </Alert>
         ) : null}
 
@@ -200,7 +226,6 @@ function NotesForm({ busy, setBusy, onReady }: { busy: boolean; setBusy: (busy: 
       <Input
         label="Course unit"
         placeholder="e.g. Organic Chemistry"
-        hint="One unit at a time. You can add more later."
         maxLength={120}
         required
         disabled={busy}
@@ -208,26 +233,11 @@ function NotesForm({ busy, setBusy, onReady }: { busy: boolean; setBusy: (busy: 
         error={errors['unit']}
         onChange={(e) => setUnit(e.target.value)}
       />
-      <Input
-        type="file"
-        multiple
-        accept=".pdf,.jpg,.jpeg,.png,.txt"
-        label="The lecture notes you will teach from"
-        hint={`Slides, typed notes or clear photos of handwritten ones. PDF, JPG, PNG or text: up to ${MAX_FILES} files, 5 MB each, 15 MB in total.`}
-        required
-        disabled={busy}
-        error={errors['notes']}
-        onChange={(e) => setNotes([...(e.target.files ?? [])])}
-      />
-      {notes.length > 1 ? (
-        <ul className="space-y-1 text-sm text-white/70">
-          {notes.map((file) => <li key={`${file.name}-${file.size}`} className="truncate">{file.name}</li>)}
-        </ul>
-      ) : null}
+      <NotesPicker files={notes} onChange={(files) => { setNotes(files); setErrors(({ notes: _cleared, ...rest }) => rest); }} error={errors['notes']} disabled={busy} />
       {failure ? <Alert tone="error">{failure}</Alert> : null}
       <Button type="submit" size="lg" leftIcon={Sparkles} loading={busy}>{busy ? 'Reading your notes…' : 'Prepare my quiz'}</Button>
       <p className="text-xs text-white/55">
-        This can take a minute or two. An AI provider reads your notes and marks your answers. Tutor UG admins can see both; students only see your score.
+        Takes a minute or two. AI reads your notes and marks your answers. Admins can see both; students only see your score.
       </p>
     </form>
   );

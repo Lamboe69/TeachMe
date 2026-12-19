@@ -17,6 +17,7 @@ const APP_SHELL_PATHS = new Set([
   '/student/profile',
   '/tutor/dashboard',
   '/tutor/availability',
+  '/tutor/assessment',
   '/sessions',
   '/wallet',
   '/help',
