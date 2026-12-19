@@ -1,0 +1,1 @@
+import{g as e,y as t}from"./cn-gbH63N_n.js";var n=t(e(),1);function r(e){let[t,r]=(0,n.useState)(()=>{try{return window.localStorage.getItem(e)===`1`}catch{return!1}});return{dismissed:t,dismiss:(0,n.useCallback)(()=>{try{window.localStorage.setItem(e,`1`)}catch{}r(!0)},[e])}}export{r as t};

@@ -1,0 +1,1 @@
+import{r as e,t}from"./cn-gbH63N_n.js";var n=e();function r({className:e,theme:r=`dark`,...i}){return(0,n.jsx)(`div`,{className:t(`min-w-0 rounded-card transition`,r===`dark`?`glass text-white`:`border border-ink-200/80 bg-white shadow-card`,e),...i})}export{r as t};

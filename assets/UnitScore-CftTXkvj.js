@@ -1,0 +1,1 @@
+import{r as e}from"./cn-gbH63N_n.js";var t=e();function n({tutor:e,unit:n}){let r=e.assessedUnits?.find(e=>e.unit===n)?.score;return r===void 0?null:(0,t.jsxs)(`span`,{className:`num font-bold text-emerald-300`,title:`Score in the Tutor UG quiz for this unit`,children:[(0,t.jsx)(`span`,{className:`sr-only`,children:`quiz score `}),r,`%`]})}export{n as t};
