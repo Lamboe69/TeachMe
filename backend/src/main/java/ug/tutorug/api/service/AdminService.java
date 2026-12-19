@@ -380,6 +380,30 @@ public class AdminService {
         return adminUser(user);
     }
 
+    /**
+     * Approves or rejects one passed unit. Rejecting removes the pass, so the tutor
+     * has to take a new quiz before students can book that unit.
+     */
+    @Transactional
+    public AdminUserResponse decideTutorUnit(String id, String unit, boolean approved) {
+        User admin = requireAdmin();
+        User user = findUser(id);
+        TutorProfile profile = requireTutorProfile(user);
+        AssessedUnit passed = profile.getAssessedUnits().stream()
+                .filter(u -> u.unit().equalsIgnoreCase(unit.trim())).findFirst()
+                .orElseThrow(() -> ApiException.notFound("This tutor has not passed an assessment in that unit."));
+        if (approved && !profile.isVerified()) {
+            throw ApiException.badRequest("Verify the tutor first. That approves every unit they have passed.");
+        }
+        if (approved && passed.approved()) return adminUser(user);
+        profile.getAssessedUnits().remove(passed);
+        if (approved) profile.getAssessedUnits().add(passed.approve());
+        tutorProfileRepository.save(profile);
+        auditService.record(admin, approved ? AuditAction.TUTOR_UNIT_APPROVED : AuditAction.TUTOR_UNIT_REJECTED,
+                AuditService.TARGET_USER, user.getId(), userLabel(user), passed.score() + "% in " + passed.unit());
+        return adminUser(user);
+    }
+
     @Transactional
     public AdminUserResponse setTutorFeatured(String id, boolean featured) {
         User admin = requireAdmin();

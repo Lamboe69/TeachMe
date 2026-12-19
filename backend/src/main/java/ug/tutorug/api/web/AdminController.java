@@ -20,6 +20,7 @@ import ug.tutorug.api.dto.request.CreateAnnouncementRequest;
 import ug.tutorug.api.dto.request.FeatureTutorRequest;
 import ug.tutorug.api.dto.request.PlatformWithdrawRequest;
 import ug.tutorug.api.dto.request.ResolveDisputeRequest;
+import ug.tutorug.api.dto.request.UnitDecisionRequest;
 import ug.tutorug.api.dto.request.UpdateSettingsRequest;
 import ug.tutorug.api.dto.request.RequestTutorChangesRequest;
 import ug.tutorug.api.dto.request.VerifyTutorRequest;
@@ -133,6 +134,11 @@ public class AdminController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                         .filename(file.fileName(), StandardCharsets.UTF_8).build().toString())
                 .body(file.content());
+    }
+
+    @PostMapping("/users/{id}/units")
+    public AdminUserResponse decideUnit(@PathVariable String id, @Valid @RequestBody UnitDecisionRequest request) {
+        return adminService.decideTutorUnit(id, request.unit(), request.approved());
     }
 
     @PostMapping("/users/{id}/verify")

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AlertTriangle, BadgeCheck, CheckCircle2, Download, XCircle } from 'lucide-react';
 import { useAsyncData } from '@/hooks/useAsyncData';
 import { services } from '@/services';
+import type { AdminUser } from '@/services/admin.types';
 import type { AdminAssessment } from '@/services/assessment.types';
 import { toAppError } from '@/utils/apiError';
 import { cn } from '@/utils/cn';
@@ -11,19 +12,52 @@ import { AdminButton, useAdminToast } from './ui';
 const CARD = 'rounded-2xl border border-slate-200/70 bg-white p-5';
 const LABEL = 'text-xs font-semibold uppercase tracking-wider text-slate-500';
 
-/** Every attempt by one tutor: warning signs, answers and marks. */
-export function AssessmentPanel({ userId, onApprove }: {
-  userId: string;
-  /** Set when a verified tutor has a newly passed unit to approve. */
-  onApprove?: () => void;
-}) {
-  const { data, error, loading, reload } = useAsyncData(() => services.admin.listAssessments(userId), [userId]);
+/** One tutor's passed units, each approved or rejected on its own, and every attempt. */
+export function AssessmentPanel({ user, onChanged }: { user: AdminUser; onChanged: (message: string) => void }) {
+  const { data, error, loading, reload } = useAsyncData(() => services.admin.listAssessments(user.id), [user.id]);
+  const { toast } = useAdminToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const units = user.tutor?.assessedUnits ?? [];
+
+  const decide = async (unit: string, approved: boolean) => {
+    setBusy(`${unit}-${approved}`);
+    try {
+      await services.admin.decideTutorUnit(user.id, unit, approved);
+      onChanged(approved ? `Students can now book ${user.fullName} for ${unit}.` : `${unit} rejected. ${user.fullName} needs a new quiz to teach it.`);
+    } catch (err) {
+      toast(toAppError(err).message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <section className={CARD} aria-label="Assessment">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h4 className={LABEL}>Assessment</h4>
-        {onApprove ? <AdminButton size="sm" variant="primary" icon={BadgeCheck} onClick={onApprove}>Approve new unit</AdminButton> : null}
-      </div>
+      {units.length ? (
+        <div className="mb-5">
+          <h4 className={LABEL}>Passed units</h4>
+          <ul className="mt-2 divide-y divide-slate-100">
+            {units.map((u) => {
+              const live = user.verified && u.approved;
+              return (
+                <li key={u.unit} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                  <span className="min-w-0 flex-1 basis-40">
+                    <span className="font-semibold text-slate-900">{u.unit}</span> <span className="tabular-nums text-slate-600">{u.score}%</span>
+                    <span className={cn('block text-xs', live ? 'text-emerald-700' : 'text-amber-700')}>
+                      {live ? 'Students can book this' : user.verified ? 'Waiting for your approval' : 'Approved when you verify the tutor'}
+                    </span>
+                  </span>
+                  {user.verified && !u.approved ? (
+                    <AdminButton size="sm" variant="primary" icon={BadgeCheck} loading={busy === `${u.unit}-true`} disabled={!!busy} aria-label={`Approve ${u.unit}`} onClick={() => decide(u.unit, true)}>Approve</AdminButton>
+                  ) : null}
+                  <AdminButton size="sm" variant="ghost" icon={XCircle} loading={busy === `${u.unit}-false`} disabled={!!busy} aria-label={`${live ? 'Remove' : 'Reject'} ${u.unit}`} onClick={() => decide(u.unit, false)}>{live ? 'Remove' : 'Reject'}</AdminButton>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+      <h4 className={cn(LABEL, 'mb-3')}>Quiz attempts</h4>
       {error ? (
         <p className="text-sm text-rose-700">{error.message} <button type="button" className="font-medium underline" onClick={reload}>Retry</button></p>
       ) : loading && !data ? (

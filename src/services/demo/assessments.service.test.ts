@@ -14,8 +14,8 @@ const signIn = (id: string) => {
   saveDb();
 };
 
-async function take(answers: Record<string, string>) {
-  const ready = await assessments.prepare('Organic Chemistry', notes);
+async function take(answers: Record<string, string>, unit = 'Organic Chemistry') {
+  const ready = await assessments.prepare(unit, notes);
   const id = ready.current?.id ?? '';
   expect(ready.current?.questions).toEqual([]);
   const running = await assessments.start(id);
@@ -32,7 +32,7 @@ describe('demo tutor assessment', () => {
   it('keeps a passing tutor hidden until an admin verifies them', async () => {
     const done = await take(perfect);
     expect(done.history[0]).toMatchObject({ status: 'PASSED', score: 90 });
-    expect(done.units).toMatchObject([{ unit: 'Organic Chemistry', approved: false }]);
+    expect(done.units).toMatchObject([{ unit: 'Chemistry', status: 'NOT_PASSED' }, { unit: 'Mathematics' }, { unit: 'Organic Chemistry', status: 'WAITING' }]);
 
     const tutor = getDb().tutors.find((t) => t.id === 'tutor-005')!;
     tutor.bio = 'Third-year student who enjoys explaining difficult ideas.';
@@ -45,14 +45,28 @@ describe('demo tutor assessment', () => {
     expect((await admin.listAssessments('tutor-005'))[0]).toMatchObject({ score: 90, tabSwitches: 1 });
     await admin.setTutorVerified('tutor-005', true);
     signIn('student-mary');
-    expect((await tutors.get('tutor-005')).assessedUnits).toMatchObject([{ score: 90, approved: true }]);
-  });
+    const seen = await tutors.get('tutor-005');
+    // Chemistry and Mathematics are listed but were never tested, so students do not see them.
+    expect(seen.subjects).toEqual(['Organic Chemistry']);
+    expect(seen.assessedUnits).toMatchObject([{ score: 90, approved: true }]);
+    expect(seen.listedSubjects).toBeUndefined();
+
+    signIn('tutor-005');
+    expect((await take(perfect, 'Chemistry')).units[0]).toMatchObject({ unit: 'Chemistry', status: 'WAITING' });
+    signIn(adminId);
+    await admin.decideTutorUnit('tutor-005', 'Chemistry', true);
+    await admin.decideTutorUnit('tutor-005', 'Organic Chemistry', false);
+    signIn('student-mary');
+    expect((await tutors.get('tutor-005')).subjects).toEqual(['Chemistry']);
+  }, 20_000);
 
   it('cannot be passed on multiple choice alone, and waits 24 hours after a fail', async () => {
     const choicesOnly = Object.fromEntries(Object.entries(perfect).filter(([key]) => key.startsWith('m')));
     const failed = await take(choicesOnly);
     expect(failed.history[0]).toMatchObject({ status: 'FAILED', score: 49 });
-    expect(failed.nextAttemptAt).not.toBeNull();
-    await expect(assessments.prepare('Physics', notes)).rejects.toMatchObject({ status: 409 });
+    expect(failed.units.find((u) => u.unit === 'Organic Chemistry')?.nextAttemptAt).toEqual(expect.any(String));
+    await expect(assessments.prepare('organic chemistry', notes)).rejects.toMatchObject({ status: 409 });
+    // Only the failed unit has to wait.
+    expect((await assessments.prepare('Physics', notes)).current?.status).toBe('READY');
   });
 });

@@ -49,7 +49,7 @@ public class TutorService {
         for (TutorProfile profile : tutorProfileRepository.findAllWithUser()) {
             User user = profile.getUser();
             if (user == null || user.getRole() != UserRole.TUTOR || user.isSuspended()
-                    || !profile.isVerified()) continue;
+                    || !profile.isPublic()) continue;
             TutorResponse dto = dtoMapper.toTutor(user, List.of());
             if (matches(dto, search, subject, minRating, maxRate)) {
                 all.add(dto);
@@ -78,11 +78,11 @@ public class TutorService {
     public TutorResponse get(String id) {
         User user = userRepository.findById(id)
                 .filter(u -> u.getRole() == UserRole.TUTOR && !u.isSuspended())
-                .filter(u -> (u.getTutorProfile() != null && u.getTutorProfile().isVerified()) || mayPreview(u))
+                .filter(u -> (u.getTutorProfile() != null && u.getTutorProfile().isPublic()) || mayPreview(u))
                 .orElseThrow(() -> ApiException.notFound(
                         "We could not find that tutor. They may no longer be on Tutor UG."));
         List<Review> reviews = reviewRepository.findByTutor_IdAndHiddenFalseOrderByCreatedAtDesc(id);
-        return dtoMapper.toTutor(user, reviews);
+        return dtoMapper.toTutor(user, reviews, mayPreview(user));
     }
 
     @Transactional(readOnly = true)
@@ -99,8 +99,8 @@ public class TutorService {
     public List<String> getSubjects() {
         Set<String> subjects = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (TutorProfile profile : tutorProfileRepository.findAllWithUser()) {
-            if (profile.getUser().isSuspended() || !profile.isVerified()) continue;
-            subjects.addAll(profile.getSubjects());
+            if (profile.getUser().isSuspended() || !profile.isPublic()) continue;
+            profile.teachableUnits().forEach(u -> subjects.add(u.unit()));
         }
         return new ArrayList<>(subjects);
     }

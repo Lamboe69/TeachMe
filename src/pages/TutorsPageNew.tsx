@@ -1,3 +1,4 @@
+import { UnitScore } from '@/components/tutor/UnitScore';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -177,17 +178,13 @@ function TutorCard({ tutor }: { tutor: TutorSummary }) {
       {tutor.subjects.length > 0 && (
         <ul className="mt-5 flex flex-wrap gap-1.5" aria-label="Course units">
           {tutor.subjects.map((subject) => (
-            <li key={subject} className="tag">{subject}</li>
+            <li key={subject} className="tag gap-1.5">
+              {subject}
+              <UnitScore tutor={tutor} unit={subject} />
+            </li>
           ))}
         </ul>
       )}
-
-      {tutor.assessedUnits?.length ? (
-        <p className="mt-3 flex items-start gap-1.5 text-xs font-medium text-emerald-300">
-          <BadgeCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Assessed: {tutor.assessedUnits.map((u) => `${u.score}% in ${u.unit}`).join(', ')}
-        </p>
-      ) : null}
 
       {tutor.bio && (
         <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-white/60">{tutor.bio}</p>

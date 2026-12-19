@@ -68,7 +68,7 @@ describe('demo session booking', () => {
     signInAs('tutor-001');
     const session = await sessions.create({
       tutorId: 'tutor-002',
-      subject: 'Calculus',
+      subject: 'English',
       scheduledAt: tomorrowAt(10),
       message: 'I would like help with integration.',
     });
@@ -83,7 +83,7 @@ describe('demo session booking', () => {
     await expect(
       sessions.create({
         tutorId: 'tutor-001',
-        subject: 'Calculus',
+        subject: 'Mathematics',
         scheduledAt: tomorrowAt(10),
       }),
     ).rejects.toThrow(/yourself/i);
@@ -115,7 +115,7 @@ describe('tutor availability', () => {
     await expect(
       sessions.create({
         tutorId: 'tutor-002',
-        subject: 'ICT',
+        subject: 'English',
         scheduledAt: tomorrowAt(10),
       }),
     ).rejects.toThrow(/not published any available times/i);
@@ -133,14 +133,14 @@ describe('tutor availability', () => {
     await expect(
       sessions.create({
         tutorId: 'tutor-001',
-        subject: 'Calculus',
+        subject: 'Mathematics',
         scheduledAt: nextWeekday('Monday', 10),
       }),
     ).rejects.toThrow(/availability/i);
 
     const confirmed = await sessions.create({
       tutorId: 'tutor-001',
-      subject: 'Calculus',
+      subject: 'Mathematics',
       scheduledAt: nextWeekday('Monday', 9),
     });
     expect(confirmed.status).toBe('REQUESTED');

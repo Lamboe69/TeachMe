@@ -36,6 +36,8 @@ const ACTIONS: Record<string, { label: string; icon: LucideIcon; tone: IconTone;
   WALLET_ADJUSTED: { label: 'Adjusted wallet', icon: Wallet, tone: 'amber', group: 'users' },
   TUTOR_VERIFIED: { label: 'Verified tutor', icon: BadgeCheck, tone: 'blue', group: 'tutors' },
   TUTOR_UNVERIFIED: { label: 'Removed verification', icon: BadgeCheck, tone: 'slate', group: 'tutors' },
+  TUTOR_UNIT_APPROVED: { label: 'Approved course unit', icon: BadgeCheck, tone: 'blue', group: 'tutors' },
+  TUTOR_UNIT_REJECTED: { label: 'Rejected course unit', icon: BadgeCheck, tone: 'rose', group: 'tutors' },
   TUTOR_CHANGES_REQUESTED: { label: 'Requested changes from tutor', icon: MessageSquareWarning, tone: 'amber', group: 'tutors' },
   TUTOR_FEATURED: { label: 'Featured tutor', icon: Sparkles, tone: 'violet', group: 'tutors' },
   TUTOR_UNFEATURED: { label: 'Unfeatured tutor', icon: StarOff, tone: 'slate', group: 'tutors' },

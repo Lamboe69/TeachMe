@@ -183,7 +183,7 @@ export function UserDrawer({
               onChange={setTab}
             />
             <div className="p-4 sm:p-6">
-              {tab === 'overview' ? <OverviewTab user={user} onApproveUnit={vetting?.hasUnitToApprove && user ? () => void quick('verify', () => services.admin.setTutorVerified(user.id, true), `New unit approved for ${user.fullName}.`) : undefined} /> : null}
+              {tab === 'overview' ? <OverviewTab user={user} onChanged={afterChange} /> : null}
               {tab === 'sessions' ? <SessionsTab detail={data} /> : null}
               {tab === 'transactions' ? <TransactionsTab detail={data} /> : null}
               {tab === 'reviews' ? <ReviewsTab detail={data} /> : null}
@@ -313,7 +313,7 @@ function Fact({ icon: Icon, label, children }: { icon: LucideIcon; label: string
   );
 }
 
-function OverviewTab({ user, onApproveUnit }: { user: AdminUser; onApproveUnit?: () => void }) {
+function OverviewTab({ user, onChanged }: { user: AdminUser; onChanged: (message: string) => void }) {
   const w = user.wallet;
   return (
     <div className="space-y-4">
@@ -329,7 +329,7 @@ function OverviewTab({ user, onApproveUnit }: { user: AdminUser; onApproveUnit?:
       ) : null}
 
       {user.tutor ? <VettingPanel user={user} /> : null}
-      {user.tutor ? <AssessmentPanel userId={user.id} onApprove={onApproveUnit} /> : null}
+      {user.tutor ? <AssessmentPanel user={user} onChanged={onChanged} /> : null}
 
       <div className="grid gap-3 sm:grid-cols-3">
         <MoneyCard label="Available" value={w?.availableBalance ?? 0} icon={Wallet} tone="blue" />
@@ -341,7 +341,7 @@ function OverviewTab({ user, onApproveUnit }: { user: AdminUser; onApproveUnit?:
         <section className="rounded-2xl border border-slate-200/70 bg-white p-5">
           <h4 className="mb-4 text-xs font-semibold uppercase tracking-wider text-slate-500">Tutor profile</h4>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Fact icon={BookOpen} label="Subjects">
+            <Fact icon={BookOpen} label="Units listed">
               {user.tutor.subjects.length ? (
                 <span className="mt-1 flex flex-wrap gap-1">
                   {user.tutor.subjects.map((s) => (

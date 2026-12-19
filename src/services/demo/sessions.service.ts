@@ -1,8 +1,9 @@
+import { isPublic, publicView } from './tutors.service';
 import { throwAppError } from '@/utils/apiError';
 import { availabilityForDay, weekdayForDate } from '@/utils/availability';
 import type { CreateSessionRequest, UpdateSessionStatusRequest } from '@/types/api';
 import type { CancelPreview, Session, SessionStatus } from '@/types';
-import { findTutorById, findUserById, getDb, isUserSuspended, makeSession, saveDb, toSafeUser } from './db';
+import { findTutorById, findUserById, getDb, makeSession, saveDb, toSafeUser } from './db';
 import { holdSessionFunds, refundSessionFunds, releaseSessionEarnings, lookupWallet, cancelWithPenalty } from './wallet.service';
 export { createChatTicket, listMessages, sendMessage } from './messages.service';
 
@@ -57,11 +58,16 @@ export async function create(payload: CreateSessionRequest): Promise<Session> {
     throwAppError(401, 'Your session has expired. Please sign in again.');
   }
   const tutor = findTutorById(payload.tutorId);
-  if (!tutor || !tutor.verified || isUserSuspended(tutor.id)) {
+  if (!tutor || !isPublic(tutor)) {
     throwAppError(404, 'We could not find that tutor.');
   }
   if (tutor.id === student.id) {
     throwAppError(400, 'You cannot book a session with yourself.');
+  }
+  if (!publicView(tutor).subjects.some((unit) => unit.toLowerCase() === payload.subject.trim().toLowerCase())) {
+    throwAppError(400, 'This tutor is not verified to teach that course unit.', {
+      subject: 'Choose one of the tutor’s verified units.',
+    });
   }
 
   const scheduled = new Date(payload.scheduledAt);

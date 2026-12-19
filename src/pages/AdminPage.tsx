@@ -65,6 +65,7 @@ export function AdminPage() {
     const disputes = allSessions.filter((s) => s.status === 'DISPUTED');
     const stale = staleRequests(allSessions);
     const unverified = unverifiedTutors(allUsers);
+    const newUnits = allUsers.filter((u) => u.role === 'TUTOR' && !u.suspended && tutorVetting(u).unitsToApprove.length);
     const debtors = allUsers.filter((u) => (u.wallet?.debtBalance ?? 0) > 0);
     const items: AttentionItem[] = [
       ...disputes.map<AttentionItem>((s) => ({
@@ -94,6 +95,13 @@ export function AdminPage() {
             : `Profile incomplete: ${tutorVetting(u).missing.length} item${tutorVetting(u).missing.length === 1 ? '' : 's'} missing`,
         link: `?section=tutors&user=${u.id}`,
       })),
+      ...newUnits.map<AttentionItem>((u) => ({
+        id: `units-${u.id}`,
+        kind: 'tutor',
+        title: `${u.fullName} passed a new unit`,
+        detail: `${tutorVetting(u).unitsToApprove.map((unit) => unit.unit).join(', ')}: waiting for your approval`,
+        link: `?section=tutors&user=${u.id}`,
+      })),
       ...debtors.map<AttentionItem>((u) => ({
         id: `debt-${u.id}`,
         kind: 'debt',
@@ -103,7 +111,7 @@ export function AdminPage() {
       })),
     ];
     return {
-      badges: { disputes: disputes.length, tutors: unverified.length } as Partial<Record<AdminSection, number>>,
+      badges: { disputes: disputes.length, tutors: unverified.length + newUnits.length } as Partial<Record<AdminSection, number>>,
       attention: items,
     };
   }, [sessions.data, users.data]);

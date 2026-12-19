@@ -178,6 +178,8 @@ public class TestDataSeeder {
             profile.setReviewCount(0);
             profile.setSessionCount(0);
             profile.setVerified(true);
+            subjects.forEach(s -> profile.getAssessedUnits().add(
+                    new ug.tutorug.api.domain.AssessedUnit(s, 80, java.time.Instant.now(), true)));
 
             for (DayOfWeek day : List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
                     DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)) {

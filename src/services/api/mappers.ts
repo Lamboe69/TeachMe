@@ -167,6 +167,7 @@ export function mapTutorSummary(dto: unknown): TutorSummary {
     availability: mapAvailability(pick(d, 'availability', 'availabilities', 'schedule')),
     ...(verified !== null ? { verified } : {}),
     ...(featured !== null ? { featured } : {}),
+    ...(Array.isArray(d['listedSubjects']) ? { listedSubjects: asStringArray(d['listedSubjects']) } : {}),
     ...(Array.isArray(d['assessedUnits']) ? { assessedUnits: d['assessedUnits'] as AssessedUnit[] } : {}),
   };
 }

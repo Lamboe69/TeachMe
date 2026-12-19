@@ -1,4 +1,5 @@
 import { incompleteMessage, vettingChecks, type VettingCheck } from '@/utils/tutorVetting';
+import type { AssessedUnit } from '@/services/assessment.types';
 import type { AdminUser } from '@/services/admin.types';
 
 export interface TutorVetting {
@@ -7,8 +8,8 @@ export interface TutorVetting {
   complete: boolean;
   /** Why "Verify" is disabled, or null when it can be pressed. */
   blockedReason: string | null;
-  /** A verified tutor has passed another unit that students cannot see yet. */
-  hasUnitToApprove: boolean;
+  /** Units a verified tutor has passed that students cannot see yet. */
+  unitsToApprove: AssessedUnit[];
 }
 
 export function tutorVetting(user: AdminUser): TutorVetting {
@@ -24,7 +25,7 @@ export function tutorVetting(user: AdminUser): TutorVetting {
     checks,
     missing,
     complete: missing.length === 0,
-    hasUnitToApprove: user.verified && (user.tutor?.assessedUnits ?? []).some((u) => !u.approved),
+    unitsToApprove: user.verified ? (user.tutor?.assessedUnits ?? []).filter((u) => !u.approved) : [],
     blockedReason: missing.length ? `${incompleteMessage(missing)} Request changes instead.` : null,
   };
 }

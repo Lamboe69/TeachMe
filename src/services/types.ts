@@ -111,6 +111,11 @@ export interface AdminService {
    * every unit passed so far, which shows those scores to students.
    */
   setTutorVerified(userId: string, verified: boolean): Promise<AdminUser>;
+  /**
+   * Approves or rejects one passed unit. Approving needs a verified tutor; rejecting
+   * removes the pass, so the tutor must take a new quiz.
+   */
+  decideTutorUnit(userId: string, unit: string, approved: boolean): Promise<AdminUser>;
   /** Started and finished assessment attempts, newest first. */
   listAssessments(userId: string): Promise<AdminAssessment[]>;
   downloadAssessmentDocument(documentId: string): Promise<Blob>;
